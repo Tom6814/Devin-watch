@@ -1,0 +1,6 @@
+{
+  "name": "Devin Watch",
+  "description": "Ultra-lightweight Devin AI client crafted for square non-Wear OS Android smartwatches (Android 5.0+).",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

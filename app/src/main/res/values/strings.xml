@@ -1,0 +1,83 @@
+<resources>
+    <string name="app_name">Devin Watch</string>
+
+    <!-- Navigation & Status -->
+    <string name="brand_title">DEVIN</string>
+    <string name="action_refresh">刷新</string>
+    <string name="action_settings">设置</string>
+    <string name="action_back">返回</string>
+    <string name="action_new_task">新建任务</string>
+    <string name="action_setup_now">立即配置</string>
+    <string name="action_demo_preview">模拟预览 (Demo)</string>
+    <string name="action_exit_demo">退出模拟</string>
+
+    <!-- Onboarding / Empty -->
+    <string name="setup_title">连接 Devin</string>
+    <string name="setup_subtitle">专为方形安卓手表优化的极简客户端，支持 v3 (cog_) 与 v1 (apk_) 密钥。</string>
+    <string name="empty_sessions_title">暂无会话</string>
+    <string name="empty_sessions_hint">点击上方“新建任务”指派 Devin 开始编码。</string>
+
+    <!-- Filters -->
+    <string name="filter_all">全部</string>
+    <string name="filter_active">运行中</string>
+    <string name="filter_blocked">待回复</string>
+
+    <!-- Status Labels -->
+    <string name="status_working">运行</string>
+    <string name="status_blocked">待回复</string>
+    <string name="status_waiting_approval">待批准</string>
+    <string name="status_finished">完成</string>
+    <string name="status_paused">休眠</string>
+    <string name="status_stopped">已停</string>
+    <string name="status_error">异常</string>
+    <string name="status_unknown">未知</string>
+
+    <!-- Session Detail -->
+    <string name="detail_no_messages">暂无对话消息，可直接发送指令唤醒或继续任务。</string>
+    <string name="detail_reply_hint">回复 Devin…</string>
+    <string name="detail_custom_reply_hint">点选上方选项，或自定义输入…</string>
+    <string name="detail_decision_title">Devin 等待你选择</string>
+    <string name="detail_approval_title">等待批准操作</string>
+    <string name="detail_option_send">发送</string>
+    <string name="detail_send">发送</string>
+    <string name="detail_terminate">终止会话</string>
+    <string name="detail_terminate_confirm">确认终止？</string>
+    <string name="detail_sleep">休眠省ACU</string>
+    <string name="detail_archive">归档</string>
+    <string name="detail_unarchive">取消归档</string>
+    <string name="detail_attachments">附件</string>
+    <string name="detail_open_web">网页</string>
+    <string name="detail_open_pr">PR</string>
+    <string name="detail_structured_output">结构化输出</string>
+    <string name="detail_copied">已复制</string>
+
+    <!-- New Task -->
+    <string name="new_task_title">指派任务</string>
+    <string name="new_task_prompt_hint">输入指令或点击上方快捷模板…</string>
+    <string name="new_task_title_hint">标题（可选）</string>
+    <string name="new_task_launch">启动 Devin</string>
+    <string name="new_task_launching">创建中…</string>
+    <string name="new_task_bypass">自动批准操作</string>
+    <string name="new_task_acu_limit">ACU 上限</string>
+    <string name="new_task_model">选择模型 / Preview 模式</string>
+    <string name="new_task_custom_model_hint">输入 Preview Mode ID（如 swe-2.1-high）</string>
+    <string name="new_task_playbooks">Playbook 剧本</string>
+    <string name="new_task_repos_hint">目标仓库 owner/repo（逗号分隔，可选）</string>
+    <string name="new_task_advanced_toggle">标题 / 仓库 / ACU</string>
+    <string name="preview_badge">PREVIEW</string>
+
+    <!-- Settings -->
+    <string name="settings_title">API 设置</string>
+    <string name="settings_api_mode">接口版本</string>
+    <string name="settings_default_model">默认模型</string>
+    <string name="settings_api_key">API Key (cog_ / apk_)</string>
+    <string name="settings_org_id">Org ID (v3 必填)</string>
+    <string name="settings_detect_org">自动获取 Org</string>
+    <string name="settings_detecting_org">探测中…</string>
+    <string name="settings_base_url">API 地址</string>
+    <string name="settings_poll_interval">轮询省电间隔</string>
+    <string name="settings_font_scale">手表字号</string>
+    <string name="settings_paste">粘贴</string>
+    <string name="settings_save_test">保存并测试连接</string>
+    <string name="settings_save_only">仅保存</string>
+</resources>

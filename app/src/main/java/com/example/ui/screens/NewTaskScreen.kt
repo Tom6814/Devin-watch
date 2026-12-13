@@ -1,0 +1,572 @@
+package com.example.ui.screens
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.example.R
+import com.example.data.model.ApiVersion
+import com.example.data.model.DevinModelMode
+import com.example.ui.WatchUiState
+import com.example.ui.components.ExpressiveSegmentedChip
+import com.example.ui.components.WatchErrorBanner
+import com.example.ui.components.WatchTopBar
+import com.example.ui.components.accentColor
+import com.example.ui.components.containerColor
+import com.example.ui.theme.CyanPulse
+import com.example.ui.theme.ExpressiveMotion
+import com.example.ui.theme.TextPrimary
+import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.WatchBlack
+import com.example.ui.theme.WatchSurface
+import com.example.ui.theme.WatchSurfaceHigh
+
+private data class TaskPreset(val label: String, val template: String)
+
+private val Presets = listOf(
+    TaskPreset("修 Bug", "排查并修复以下问题："),
+    TaskPreset("看 PR", "审查最新 PR 并列出潜在风险和修改建议："),
+    TaskPreset("补测试", "为以下模块编写单元测试并验证通过："),
+    TaskPreset("解释代码", "分析以下仓库/文件的核心逻辑："),
+    TaskPreset("写脚本", "编写并测试一个自动化脚本：")
+)
+
+private val AcuOptions = listOf<Int?>(null, 2, 5, 10)
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun NewTaskScreen(
+    state: WatchUiState,
+    onBack: () -> Unit,
+    onLaunch: (
+        prompt: String,
+        title: String?,
+        maxAcuLimit: Int?,
+        bypassApproval: Boolean,
+        modelMode: DevinModelMode,
+        customModelSlug: String,
+        playbookId: String?,
+        repos: List<String>
+    ) -> Unit
+) {
+    BackHandler(onBack = onBack)
+
+    var prompt by remember { mutableStateOf("") }
+    var title by remember { mutableStateOf("") }
+    var reposInput by remember { mutableStateOf("") }
+    var selectedPlaybookId by remember { mutableStateOf<String?>(null) }
+    var selectedAcu by remember { mutableStateOf<Int?>(null) }
+    var selectedModel by remember(state.config.defaultModel) {
+        mutableStateOf(state.config.defaultModel)
+    }
+    var customModelSlug by remember(state.config.customModelSlug) {
+        mutableStateOf(state.config.customModelSlug)
+    }
+    var bypassApproval by remember { mutableStateOf(false) }
+    var showAdvanced by remember { mutableStateOf(false) }
+
+    val activeModelBadge = if (selectedModel == DevinModelMode.CUSTOM && customModelSlug.isNotBlank()) {
+        customModelSlug.trim()
+    } else {
+        selectedModel.shortLabel
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(WatchBlack)
+            .imePadding()
+    ) {
+        WatchTopBar(
+            title = stringResource(R.string.new_task_title),
+            badge = activeModelBadge,
+            onBack = onBack
+        )
+
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            // Expressive Model Selector Strip (including Preview modes)
+            Text(
+                text = stringResource(R.string.new_task_model),
+                style = MaterialTheme.typography.labelSmall,
+                color = TextSecondary,
+                modifier = Modifier.padding(horizontal = 4.dp)
+            )
+            LazyRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("model_selector_row"),
+                contentPadding = PaddingValues(horizontal = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                items(
+                    items = DevinModelMode.entries,
+                    key = { it.name }
+                ) { mode ->
+                    val isSelected = selectedModel == mode
+                    val corner by animateDpAsState(
+                        targetValue = if (isSelected) 24.dp else 14.dp,
+                        animationSpec = ExpressiveMotion.SpatialDp,
+                        label = "model_corner"
+                    )
+                    val bg by animateColorAsState(
+                        targetValue = if (isSelected) mode.containerColor() else WatchSurface,
+                        animationSpec = ExpressiveMotion.EffectsColor,
+                        label = "model_bg"
+                    )
+                    val fg by animateColorAsState(
+                        targetValue = if (isSelected) mode.accentColor() else TextSecondary,
+                        animationSpec = ExpressiveMotion.EffectsColor,
+                        label = "model_fg"
+                    )
+
+                    Surface(
+                        modifier = Modifier
+                            .heightIn(min = 52.dp)
+                            .clip(RoundedCornerShape(corner))
+                            .clickable { selectedModel = mode }
+                            .testTag("model_option_${mode.name.lowercase()}"),
+                        shape = RoundedCornerShape(corner),
+                        color = bg,
+                        border = if (isSelected) {
+                            BorderStroke(1.5.dp, mode.accentColor().copy(alpha = 0.7f))
+                        } else null
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Text(
+                                    text = mode.displayName,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (isSelected) fg else TextPrimary
+                                )
+                                if (mode.isPreview) {
+                                    Surface(
+                                        shape = RoundedCornerShape(50),
+                                        color = mode.accentColor().copy(alpha = 0.16f)
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.preview_badge),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = mode.accentColor(),
+                                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                        )
+                                    }
+                                }
+                            }
+                            Text(
+                                text = mode.hint,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (isSelected) fg.copy(alpha = 0.85f) else TextSecondary
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (selectedModel == DevinModelMode.CUSTOM) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    color = WatchSurface,
+                    border = BorderStroke(1.dp, CyanPulse.copy(alpha = 0.5f))
+                ) {
+                    Box(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                        if (customModelSlug.isEmpty()) {
+                            Text(
+                                text = stringResource(R.string.new_task_custom_model_hint),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextSecondary
+                            )
+                        }
+                        BasicTextField(
+                            value = customModelSlug,
+                            onValueChange = { customModelSlug = it },
+                            singleLine = true,
+                            textStyle = MaterialTheme.typography.bodySmall.copy(color = TextPrimary),
+                            cursorBrush = SolidColor(CyanPulse),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("custom_model_slug_input")
+                        )
+                    }
+                }
+            }
+
+            // 1-Tap Playbooks (Synced with devin-cli / devin-mcp !macros)
+            if (state.playbooks.isNotEmpty()) {
+                Text(
+                    text = stringResource(R.string.new_task_playbooks),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextSecondary,
+                    modifier = Modifier.padding(horizontal = 4.dp)
+                )
+                LazyRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("playbook_selector_row"),
+                    contentPadding = PaddingValues(horizontal = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    items(
+                        items = state.playbooks,
+                        key = { it.id }
+                    ) { pb ->
+                        val isSelected = selectedPlaybookId == pb.id
+                        Surface(
+                            modifier = Modifier
+                                .heightIn(min = 44.dp)
+                                .clip(RoundedCornerShape(if (isSelected) 22.dp else 14.dp))
+                                .clickable {
+                                    if (isSelected) {
+                                        selectedPlaybookId = null
+                                    } else {
+                                        selectedPlaybookId = pb.id
+                                        if (prompt.isBlank() && pb.body.isNotBlank()) {
+                                            prompt = pb.body
+                                        }
+                                    }
+                                }
+                                .testTag("playbook_option_${pb.id}"),
+                            shape = RoundedCornerShape(if (isSelected) 22.dp else 14.dp),
+                            color = if (isSelected) CyanPulse.copy(alpha = 0.16f) else WatchSurface,
+                            border = if (isSelected) BorderStroke(1.5.dp, CyanPulse) else null
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                verticalArrangement = Arrangement.spacedBy(1.dp)
+                            ) {
+                                Text(
+                                    text = pb.macro ?: pb.title,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (isSelected) CyanPulse else TextPrimary
+                                )
+                                if (pb.macro != null) {
+                                    Text(
+                                        text = pb.title,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = TextSecondary
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Watch-friendly 1-tap Prompt Templates (Expressive Pill Flow)
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Presets.forEach { preset ->
+                    Surface(
+                        modifier = Modifier
+                            .heightIn(min = 38.dp)
+                            .clip(RoundedCornerShape(50))
+                            .clickable {
+                                prompt = if (prompt.isBlank()) preset.template else "$prompt\n${preset.template}"
+                            }
+                            .testTag("preset_${preset.label}"),
+                        shape = RoundedCornerShape(50),
+                        color = WatchSurfaceHigh
+                    ) {
+                        Box(
+                            modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = preset.label,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = CyanPulse
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Expressive Tonal Prompt Box
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 108.dp),
+                shape = RoundedCornerShape(22.dp),
+                color = WatchSurface,
+                border = if (prompt.isNotBlank()) {
+                    BorderStroke(1.5.dp, CyanPulse.copy(alpha = 0.6f))
+                } else null
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp)
+                ) {
+                    if (prompt.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.new_task_prompt_hint),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = TextSecondary
+                        )
+                    }
+                    BasicTextField(
+                        value = prompt,
+                        onValueChange = { prompt = it },
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(color = TextPrimary),
+                        cursorBrush = SolidColor(CyanPulse),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 82.dp)
+                            .testTag("new_task_prompt_input")
+                    )
+                }
+            }
+
+            // Optional Advanced Toggle
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .clickable { showAdvanced = !showAdvanced }
+                    .testTag("toggle_advanced_options"),
+                shape = RoundedCornerShape(16.dp),
+                color = WatchSurface
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (showAdvanced) "▾ 收起高级参数" else "▸ ${stringResource(R.string.new_task_advanced_toggle)}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = TextSecondary
+                    )
+                }
+            }
+
+            if (showAdvanced) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(20.dp),
+                    color = WatchSurface
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(14.dp),
+                            color = WatchSurfaceHigh
+                        ) {
+                            Box(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                                if (title.isEmpty()) {
+                                    Text(
+                                        text = stringResource(R.string.new_task_title_hint),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = TextSecondary
+                                    )
+                                }
+                                BasicTextField(
+                                    value = title,
+                                    onValueChange = { title = it },
+                                    singleLine = true,
+                                    textStyle = MaterialTheme.typography.bodySmall.copy(color = TextPrimary),
+                                    cursorBrush = SolidColor(CyanPulse),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("new_task_title_input")
+                                )
+                            }
+                        }
+
+                        if (state.config.resolvedVersion() == ApiVersion.V3 || state.isDemoMode) {
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(14.dp),
+                                color = WatchSurfaceHigh
+                            ) {
+                                Box(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                                    if (reposInput.isEmpty()) {
+                                        Text(
+                                            text = stringResource(R.string.new_task_repos_hint),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = TextSecondary
+                                        )
+                                    }
+                                    BasicTextField(
+                                        value = reposInput,
+                                        onValueChange = { reposInput = it },
+                                        singleLine = true,
+                                        textStyle = MaterialTheme.typography.bodySmall.copy(color = TextPrimary),
+                                        cursorBrush = SolidColor(CyanPulse),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("new_task_repos_input")
+                                    )
+                                }
+                            }
+                        }
+
+                        Text(
+                            text = stringResource(R.string.new_task_acu_limit),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextSecondary
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            AcuOptions.forEachIndexed { idx, limit ->
+                                ExpressiveSegmentedChip(
+                                    label = limit?.toString() ?: "不限",
+                                    selected = selectedAcu == limit,
+                                    onClick = { selectedAcu = limit },
+                                    testTag = "acu_limit_${limit ?: "none"}",
+                                    isFirst = idx == 0,
+                                    isLast = idx == AcuOptions.lastIndex,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+
+                        if (state.config.resolvedVersion() == ApiVersion.V3) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.new_task_bypass),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = TextPrimary
+                                )
+                                Switch(
+                                    checked = bypassApproval,
+                                    onCheckedChange = { bypassApproval = it },
+                                    colors = SwitchDefaults.colors(
+                                        checkedThumbColor = WatchBlack,
+                                        checkedTrackColor = CyanPulse
+                                    )
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (!state.errorMessage.isNullOrBlank()) {
+                WatchErrorBanner(message = state.errorMessage)
+            }
+
+            Spacer(modifier = Modifier.height(2.dp))
+
+            Button(
+                onClick = {
+                    val parsedRepos = reposInput
+                        .split(',', ' ', '\n')
+                        .map { it.trim() }
+                        .filter { it.isNotEmpty() }
+                    onLaunch(
+                        prompt,
+                        title.takeIf { it.isNotBlank() },
+                        selectedAcu,
+                        bypassApproval,
+                        selectedModel,
+                        customModelSlug,
+                        selectedPlaybookId,
+                        parsedRepos
+                    )
+                },
+                enabled = prompt.isNotBlank() && !state.isCreatingSession,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = CyanPulse,
+                    contentColor = WatchBlack
+                ),
+                shape = RoundedCornerShape(50),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .minimumInteractiveComponentSize()
+                    .heightIn(min = 50.dp)
+                    .testTag("launch_session_button")
+            ) {
+                if (state.isCreatingSession) {
+                    CircularProgressIndicator(
+                        color = WatchBlack,
+                        strokeWidth = 2.dp,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = stringResource(R.string.new_task_launching),
+                        style = MaterialTheme.typography.titleSmall,
+                        modifier = Modifier.padding(start = 8.dp)
+                    )
+                } else {
+                    Text(
+                        text = "${stringResource(R.string.new_task_launch)} · $activeModelBadge",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+    }
+}
