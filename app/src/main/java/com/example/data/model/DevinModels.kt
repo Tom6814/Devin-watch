@@ -87,7 +87,8 @@ data class DevinConfig(
     val pollIntervalSeconds: Int = 15,
     val fontScale: Float = 1.0f,
     val defaultModel: DevinModelMode = DevinModelMode.DEFAULT,
-    val customModelSlug: String = ""
+    val customModelSlug: String = "",
+    val savedCustomModels: List<String> = emptyList()
 ) {
     val isConfigured: Boolean
         get() = apiKey.isNotBlank() && (resolvedVersion() == ApiVersion.V1 || orgId.isNotBlank())
@@ -116,6 +117,31 @@ data class DevinConfig(
             DevinModelMode.CUSTOM -> overrideCustomSlug.trim().takeIf { it.isNotEmpty() }
             else -> mode.apiValue
         }
+    }
+
+    fun withSavedCustomModel(slug: String): DevinConfig {
+        val clean = slug.trim()
+        if (clean.isEmpty()) return this
+        val updated = listOf(clean) + savedCustomModels.filter { !it.equals(clean, ignoreCase = true) }
+        return copy(
+            defaultModel = DevinModelMode.CUSTOM,
+            customModelSlug = clean,
+            savedCustomModels = updated.take(12)
+        )
+    }
+
+    fun withoutSavedCustomModel(slug: String): DevinConfig {
+        val clean = slug.trim()
+        val updated = savedCustomModels.filterNot { it.equals(clean, ignoreCase = true) }
+        val nextSlug = if (customModelSlug.trim().equals(clean, ignoreCase = true)) {
+            updated.firstOrNull().orEmpty()
+        } else {
+            customModelSlug
+        }
+        return copy(
+            customModelSlug = nextSlug,
+            savedCustomModels = updated
+        )
     }
 
     fun normalizedBaseUrl(): String {

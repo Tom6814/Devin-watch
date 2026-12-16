@@ -120,6 +120,8 @@ fun DevinWatchApp(
                     WatchScreen.NewTask -> NewTaskScreen(
                         state = state,
                         onBack = { viewModel.navigateBack() },
+                        onSaveCustomModel = { slug -> viewModel.saveCustomModel(slug) },
+                        onRemoveCustomModel = { slug -> viewModel.removeCustomModel(slug) },
                         onLaunch = { prompt, title, maxAcu, bypass, modelMode, customSlug, playbookId, repos ->
                             viewModel.createSession(
                                 prompt = prompt,
@@ -138,6 +140,8 @@ fun DevinWatchApp(
                         state = state,
                         onBack = { viewModel.navigateBack() },
                         onDetectOrg = { cfg, onDetected -> viewModel.detectOrgId(cfg, onDetected) },
+                        onSaveCustomModel = { slug -> viewModel.saveCustomModel(slug) },
+                        onRemoveCustomModel = { slug -> viewModel.removeCustomModel(slug) },
                         onSaveOnly = { cfg -> viewModel.saveConfigOnly(cfg) },
                         onTestAndSave = { cfg -> viewModel.testAndSaveConfig(cfg) }
                     )
@@ -149,7 +153,7 @@ fun DevinWatchApp(
                     exit = fadeOut(),
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
-                        .padding(bottom = 12.dp)
+                        .padding(bottom = 24.dp)
                 ) {
                     Surface(
                         shape = RoundedCornerShape(50),

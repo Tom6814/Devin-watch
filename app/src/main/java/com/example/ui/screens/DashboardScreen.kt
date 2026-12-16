@@ -111,7 +111,7 @@ fun DashboardScreen(
                 onEnterDemo = onEnterDemo,
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(10.dp)
+                    .padding(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 26.dp)
             )
             return@Column
         }
@@ -236,8 +236,8 @@ fun DashboardScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .testTag("session_list"),
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 item(key = "hero_action_deck") {
                     ExpressiveHeroActionDeck(
@@ -299,7 +299,7 @@ private fun ExpressiveHeroActionDeck(
         Surface(
             modifier = Modifier
                 .weight(1.35f)
-                .heightIn(min = 66.dp)
+                .heightIn(min = 78.dp)
                 .minimumInteractiveComponentSize()
                 .graphicsLayer {
                     scaleX = newScale
@@ -318,22 +318,22 @@ private fun ExpressiveHeroActionDeck(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Add,
                         contentDescription = null,
                         tint = WatchBlack,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(20.dp)
                     )
                     Text(
                         text = stringResource(R.string.action_new_task),
-                        style = MaterialTheme.typography.titleSmall,
+                        style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = WatchBlack,
                         maxLines = 1
@@ -350,11 +350,11 @@ private fun ExpressiveHeroActionDeck(
                     }
                     Text(
                         text = "模型: $modelLabel",
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.labelMedium,
                         color = WatchBlack,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                     )
                 }
             }
@@ -405,7 +405,7 @@ private fun ExpressiveHeroActionDeck(
         Surface(
             modifier = Modifier
                 .weight(1f)
-                .heightIn(min = 66.dp)
+                .heightIn(min = 78.dp)
                 .minimumInteractiveComponentSize()
                 .graphicsLayer {
                     scaleX = filterScale
@@ -424,12 +424,12 @@ private fun ExpressiveHeroActionDeck(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(
                     text = filterLabel,
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = filterFg,
                     maxLines = 1,
@@ -437,8 +437,8 @@ private fun ExpressiveHeroActionDeck(
                 )
                 Text(
                     text = if (blockedCount > 0) "$blockedCount 个待回复" else "点按切换",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = filterFg.copy(alpha = 0.8f),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = filterFg.copy(alpha = 0.85f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -483,29 +483,29 @@ private fun UnconfiguredExpressiveCard(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(44.dp)
-                        .background(CyanMuted, RoundedCornerShape(16.dp)),
+                        .size(50.dp)
+                        .background(CyanMuted, RoundedCornerShape(18.dp)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Settings,
                         contentDescription = null,
                         tint = CyanOnContainer,
-                        modifier = Modifier.size(22.dp)
+                        modifier = Modifier.size(25.dp)
                     )
                 }
                 Text(
                     text = stringResource(R.string.setup_title),
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleLarge,
                     color = TextPrimary
                 )
                 Text(
                     text = stringResource(R.string.setup_subtitle),
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = TextSecondary,
                     textAlign = TextAlign.Center
                 )
-                Spacer(modifier = Modifier.height(2.dp))
+                Spacer(modifier = Modifier.height(4.dp))
                 Button(
                     onClick = onOpenSettings,
                     colors = ButtonDefaults.buttonColors(
@@ -516,17 +516,17 @@ private fun UnconfiguredExpressiveCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .minimumInteractiveComponentSize()
-                        .heightIn(min = 46.dp)
+                        .heightIn(min = 50.dp)
                         .testTag("setup_now_button")
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Add,
                         contentDescription = null,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(20.dp)
                     )
                     Text(
                         text = stringResource(R.string.action_setup_now),
-                        style = MaterialTheme.typography.titleSmall,
+                        style = MaterialTheme.typography.titleMedium,
                         modifier = Modifier.padding(start = 6.dp)
                     )
                 }
@@ -541,17 +541,17 @@ private fun UnconfiguredExpressiveCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .minimumInteractiveComponentSize()
-                        .heightIn(min = 44.dp)
+                        .heightIn(min = 48.dp)
                         .testTag("demo_preview_button")
                 ) {
                     Icon(
                         imageVector = Icons.Filled.PlayArrow,
                         contentDescription = null,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(20.dp)
                     )
                     Text(
                         text = stringResource(R.string.action_demo_preview),
-                        style = MaterialTheme.typography.labelMedium,
+                        style = MaterialTheme.typography.labelLarge,
                         modifier = Modifier.padding(start = 6.dp)
                     )
                 }

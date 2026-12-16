@@ -22,6 +22,12 @@ class ConfigStore(context: Context) {
         val fontScale = prefs.getFloat(KEY_FONT_SCALE, 1.0f).coerceIn(0.85f, 1.25f)
         val defaultModel = DevinModelMode.fromStoredName(prefs.getString(KEY_DEFAULT_MODEL, null))
         val customModelSlug = prefs.getString(KEY_CUSTOM_MODEL_SLUG, "") ?: ""
+        val savedModelsRaw = prefs.getString(KEY_SAVED_CUSTOM_MODELS, "") ?: ""
+        val savedCustomModels = savedModelsRaw
+            .split('\n')
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
         return DevinConfig(
             apiKey = apiKey,
             orgId = orgId,
@@ -30,11 +36,17 @@ class ConfigStore(context: Context) {
             pollIntervalSeconds = pollSeconds,
             fontScale = fontScale,
             defaultModel = defaultModel,
-            customModelSlug = customModelSlug
+            customModelSlug = customModelSlug,
+            savedCustomModels = savedCustomModels
         )
     }
 
     fun saveConfig(config: DevinConfig) {
+        val cleanSaved = config.savedCustomModels
+            .map { it.trim().replace("\n", "") }
+            .filter { it.isNotEmpty() }
+            .distinct()
+            .take(12)
         prefs.edit()
             .putString(KEY_API_KEY, config.apiKey.trim())
             .putString(KEY_ORG_ID, config.orgId.trim())
@@ -44,6 +56,7 @@ class ConfigStore(context: Context) {
             .putFloat(KEY_FONT_SCALE, config.fontScale.coerceIn(0.85f, 1.25f))
             .putString(KEY_DEFAULT_MODEL, config.defaultModel.name)
             .putString(KEY_CUSTOM_MODEL_SLUG, config.customModelSlug.trim())
+            .putString(KEY_SAVED_CUSTOM_MODELS, cleanSaved.joinToString("\n"))
             .apply()
     }
 
@@ -57,5 +70,6 @@ class ConfigStore(context: Context) {
         private const val KEY_FONT_SCALE = "font_scale"
         private const val KEY_DEFAULT_MODEL = "default_model"
         private const val KEY_CUSTOM_MODEL_SLUG = "custom_model_slug"
+        private const val KEY_SAVED_CUSTOM_MODELS = "saved_custom_models"
     }
 }

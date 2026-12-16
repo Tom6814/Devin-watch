@@ -6,6 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,6 +19,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -38,6 +41,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
@@ -78,11 +82,14 @@ private val FontScaleOptions = listOf(
     FontScaleOption("大字", 1.15f)
 )
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
     state: WatchUiState,
     onBack: () -> Unit,
     onDetectOrg: (DevinConfig, (String) -> Unit) -> Unit,
+    onSaveCustomModel: (String) -> Unit,
+    onRemoveCustomModel: (String) -> Unit,
     onSaveOnly: (DevinConfig) -> Unit,
     onTestAndSave: (DevinConfig) -> Unit
 ) {
@@ -107,7 +114,8 @@ fun SettingsScreen(
         pollIntervalSeconds = pollSeconds,
         fontScale = fontScale,
         defaultModel = defaultModel,
-        customModelSlug = customModelSlug.trim()
+        customModelSlug = customModelSlug.trim(),
+        savedCustomModels = state.config.savedCustomModels
     )
     val needsOrgId = draftConfig.resolvedVersion() == ApiVersion.V3
 
@@ -127,7 +135,7 @@ fun SettingsScreen(
             modifier = Modifier
                 .weight(1f)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 8.dp, vertical = 6.dp),
+                .padding(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             // Default Model Selection (Connected Expressive Pill Strip)
@@ -142,11 +150,36 @@ fun SettingsScreen(
                 contentPadding = PaddingValues(horizontal = 2.dp),
                 horizontalArrangement = Arrangement.spacedBy(3.dp)
             ) {
+                items(
+                    items = state.config.savedCustomModels,
+                    key = { "settings_saved_$it" }
+                ) { savedSlug ->
+                    val isSelected = defaultModel == DevinModelMode.CUSTOM &&
+                        customModelSlug.trim().equals(savedSlug, ignoreCase = true)
+                    ExpressiveSegmentedChip(
+                        label = savedSlug,
+                        selected = isSelected,
+                        onClick = {
+                            defaultModel = DevinModelMode.CUSTOM
+                            customModelSlug = savedSlug
+                        },
+                        testTag = "settings_saved_model_$savedSlug",
+                        isFirst = true,
+                        isLast = true,
+                        selectedContainer = DevinModelMode.CUSTOM.containerColor(),
+                        selectedContent = DevinModelMode.CUSTOM.accentColor()
+                    )
+                }
+
                 val modes = DevinModelMode.entries
                 itemsIndexed(modes) { idx, mode ->
+                    val isSelected = defaultModel == mode && (
+                        mode != DevinModelMode.CUSTOM ||
+                            state.config.savedCustomModels.none { it.equals(customModelSlug.trim(), ignoreCase = true) }
+                        )
                     ExpressiveSegmentedChip(
                         label = mode.shortLabel,
-                        selected = defaultModel == mode,
+                        selected = isSelected,
                         onClick = { defaultModel = mode },
                         testTag = "settings_model_${mode.name.lowercase()}",
                         isFirst = idx == 0,
@@ -158,12 +191,85 @@ fun SettingsScreen(
             }
 
             if (defaultModel == DevinModelMode.CUSTOM) {
-                WatchMonoInputField(
-                    value = customModelSlug,
-                    onValueChange = { customModelSlug = it },
-                    placeholder = stringResource(R.string.new_task_custom_model_hint),
-                    testTag = "settings_custom_model_input"
-                )
+                val trimmedSlug = customModelSlug.trim()
+                val alreadySaved = state.config.savedCustomModels.any {
+                    it.equals(trimmedSlug, ignoreCase = true)
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(modifier = Modifier.weight(1f)) {
+                        WatchMonoInputField(
+                            value = customModelSlug,
+                            onValueChange = { customModelSlug = it },
+                            placeholder = stringResource(R.string.new_task_custom_model_hint),
+                            testTag = "settings_custom_model_input"
+                        )
+                    }
+                    Surface(
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .heightIn(min = 44.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .clickable(enabled = trimmedSlug.isNotEmpty() && !alreadySaved) {
+                                onSaveCustomModel(trimmedSlug)
+                            }
+                            .testTag("settings_save_custom_model_button"),
+                        shape = RoundedCornerShape(16.dp),
+                        color = if (trimmedSlug.isNotEmpty() && !alreadySaved) CyanPulse else WatchSurfaceHigh
+                    ) {
+                        Box(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = if (alreadySaved) stringResource(R.string.model_saved_badge)
+                                else stringResource(R.string.model_save_action),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = if (trimmedSlug.isNotEmpty() && !alreadySaved) WatchBlack else TextSecondary
+                            )
+                        }
+                    }
+                }
+
+                if (state.config.savedCustomModels.isNotEmpty()) {
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        state.config.savedCustomModels.forEach { saved ->
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = WatchSurfaceHigh
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(start = 10.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = saved,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = TextPrimary,
+                                        modifier = Modifier.clickable { customModelSlug = saved }
+                                    )
+                                    Text(
+                                        text = "✕",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = TextSecondary,
+                                        modifier = Modifier
+                                            .clickable { onRemoveCustomModel(saved) }
+                                            .padding(horizontal = 4.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
 
             // Watch Text Scale
@@ -413,6 +519,7 @@ fun SettingsScreen(
                 shape = RoundedCornerShape(50),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .padding(horizontal = 10.dp)
                     .minimumInteractiveComponentSize()
                     .heightIn(min = 48.dp)
                     .testTag("test_save_button")
@@ -433,6 +540,7 @@ fun SettingsScreen(
                 shape = RoundedCornerShape(50),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .padding(horizontal = 10.dp)
                     .minimumInteractiveComponentSize()
                     .heightIn(min = 44.dp)
                     .testTag("save_only_button")

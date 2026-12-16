@@ -183,4 +183,20 @@ class ExampleUnitTest {
         )
         assertEquals(null, client.extractOrgIdFromApkKey("cog_invalid_key"))
     }
+
+    @Test
+    fun config_savesAndRemovesCustomModelsWithoutDuplicates() {
+        val cfg = DevinConfig()
+            .withSavedCustomModel("swe-2.1-high")
+            .withSavedCustomModel("swe-2.2-preview")
+            .withSavedCustomModel("swe-2.1-high")
+
+        assertEquals(DevinModelMode.CUSTOM, cfg.defaultModel)
+        assertEquals("swe-2.1-high", cfg.customModelSlug)
+        assertEquals(listOf("swe-2.1-high", "swe-2.2-preview"), cfg.savedCustomModels)
+
+        val afterRemove = cfg.withoutSavedCustomModel("swe-2.1-high")
+        assertEquals(listOf("swe-2.2-preview"), afterRemove.savedCustomModels)
+        assertEquals("swe-2.2-preview", afterRemove.customModelSlug)
+    }
 }

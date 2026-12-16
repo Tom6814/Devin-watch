@@ -16,6 +16,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -221,103 +222,110 @@ fun WatchTopBar(
     onSettings: (() -> Unit)? = null,
     trailingContent: @Composable (() -> Unit)? = null
 ) {
-    Row(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .padding(horizontal = 8.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
+            .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 6.dp)
     ) {
-        if (onBack != null) {
-            ExpressiveCircleIconButton(
-                icon = Icons.AutoMirrored.Filled.ArrowBack,
-                contentDescription = stringResource(R.string.action_back),
-                onClick = onBack,
-                testTag = "top_back_button"
+        val allowClockPill = showClock && maxWidth >= 260.dp
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            if (onBack != null) {
+                ExpressiveCircleIconButton(
+                    icon = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = stringResource(R.string.action_back),
+                    onClick = onBack,
+                    testTag = "top_back_button"
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .size(26.dp)
+                        .clip(CircleShape)
+                        .background(if (hasActivePulse) CyanMuted else WatchSurfaceHigh),
+                    contentAlignment = Alignment.Center
+                ) {
+                    PulsingDot(
+                        color = if (hasActivePulse) CyanPulse else EmeraldMint,
+                        isPulsing = hasActivePulse
+                    )
+                }
+            }
+
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
             )
-        } else {
-            Box(
-                modifier = Modifier
-                    .size(28.dp)
-                    .clip(CircleShape)
-                    .background(if (hasActivePulse) CyanMuted else WatchSurfaceHigh),
-                contentAlignment = Alignment.Center
-            ) {
-                PulsingDot(
-                    color = if (hasActivePulse) CyanPulse else EmeraldMint,
-                    isPulsing = hasActivePulse
-                )
+
+            if (allowClockPill) {
+                WatchClockPill()
             }
-        }
 
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleMedium,
-            color = TextPrimary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f)
-        )
-
-        if (showClock) {
-            WatchClockPill()
-        }
-
-        if (!badge.isNullOrBlank()) {
-            Surface(
-                shape = RoundedCornerShape(50),
-                color = CyanMuted
-            ) {
-                Text(
-                    text = badge,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = CyanOnContainer,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                )
+            if (!badge.isNullOrBlank()) {
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = CyanMuted
+                ) {
+                    Text(
+                        text = badge,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = CyanOnContainer,
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                    )
+                }
             }
-        }
 
-        if (onRefresh != null) {
-            Surface(
-                modifier = Modifier
-                    .size(40.dp)
-                    .minimumInteractiveComponentSize()
-                    .clip(CircleShape)
-                    .clickable(onClick = onRefresh)
-                    .testTag("top_refresh_button"),
-                shape = CircleShape,
-                color = WatchSurface
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    if (isRefreshing) {
-                        CircularProgressIndicator(
-                            color = CyanPulse,
-                            strokeWidth = 2.dp,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Filled.Refresh,
-                            contentDescription = stringResource(R.string.action_refresh),
-                            tint = TextSecondary,
-                            modifier = Modifier.size(19.dp)
-                        )
+            if (onRefresh != null) {
+                Surface(
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .clickable(onClick = onRefresh)
+                        .testTag("top_refresh_button"),
+                    shape = CircleShape,
+                    color = WatchSurface
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        if (isRefreshing) {
+                            CircularProgressIndicator(
+                                color = CyanPulse,
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(17.dp)
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Filled.Refresh,
+                                contentDescription = stringResource(R.string.action_refresh),
+                                tint = TextSecondary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
                 }
             }
-        }
 
-        if (onSettings != null) {
-            ExpressiveCircleIconButton(
-                icon = Icons.Filled.Settings,
-                contentDescription = stringResource(R.string.action_settings),
-                onClick = onSettings,
-                testTag = "top_settings_button"
-            )
-        }
+            if (onSettings != null) {
+                ExpressiveCircleIconButton(
+                    icon = Icons.Filled.Settings,
+                    contentDescription = stringResource(R.string.action_settings),
+                    onClick = onSettings,
+                    testTag = "top_settings_button"
+                )
+            }
 
-        trailingContent?.invoke()
+            trailingContent?.invoke()
+        }
     }
 }
 
@@ -339,8 +347,8 @@ fun ExpressiveCircleIconButton(
     )
     Surface(
         modifier = Modifier
-            .size(40.dp)
             .minimumInteractiveComponentSize()
+            .size(38.dp)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
@@ -360,7 +368,7 @@ fun ExpressiveCircleIconButton(
                 imageVector = icon,
                 contentDescription = contentDescription,
                 tint = tint,
-                modifier = Modifier.size(19.dp)
+                modifier = Modifier.size(18.dp)
             )
         }
     }
@@ -460,7 +468,7 @@ fun WatchSessionCard(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 78.dp)
+            .heightIn(min = 92.dp)
             .minimumInteractiveComponentSize()
             .graphicsLayer {
                 scaleX = scale
@@ -480,8 +488,8 @@ fun WatchSessionCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -490,7 +498,7 @@ fun WatchSessionCard(
             ) {
                 Text(
                     text = session.title,
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.titleMedium,
                     color = TextPrimary,
                     fontWeight = FontWeight.Bold,
                     maxLines = 2,
@@ -531,7 +539,7 @@ fun WatchSessionCard(
                 }
                 Text(
                     text = meta,
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.labelMedium,
                     color = TextSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -547,7 +555,7 @@ fun WatchSessionCard(
                             text = "PR",
                             style = MaterialTheme.typography.labelSmall,
                             color = EmeraldOnContainer,
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                         )
                     }
                 }
@@ -570,7 +578,7 @@ fun WatchSessionCard(
                 }
                 Text(
                     text = cueText,
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.labelMedium,
                     color = AmberSignal,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis

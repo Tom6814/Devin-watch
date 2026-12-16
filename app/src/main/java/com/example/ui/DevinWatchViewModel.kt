@@ -372,6 +372,12 @@ class DevinWatchViewModel(application: Application) : AndroidViewModel(applicati
         } else {
             modelMode.shortLabel
         }
+        val currentCfg = _uiState.value.config
+        if (modelMode == DevinModelMode.CUSTOM && customModelSlug.isNotBlank()) {
+            val updatedCfg = currentCfg.withSavedCustomModel(customModelSlug)
+            configStore.saveConfig(updatedCfg)
+            _uiState.update { it.copy(config = updatedCfg) }
+        }
         if (_uiState.value.isDemoMode) {
             val now = System.currentTimeMillis()
             val newId = "devin-demo-${now % 100000}"
@@ -570,37 +576,80 @@ class DevinWatchViewModel(application: Application) : AndroidViewModel(applicati
         }
     }
 
-    fun saveConfigOnly(newConfig: DevinConfig) {
-        configStore.saveConfig(newConfig)
+    fun saveCustomModel(slug: String) {
+        val clean = slug.trim()
+        if (clean.isEmpty()) return
+        val updated = _uiState.value.config.withSavedCustomModel(clean)
+        configStore.saveConfig(updated)
         _uiState.update {
             it.copy(
-                config = newConfig,
+                config = updated,
+                toastMessage = "已保存模型: $clean"
+            )
+        }
+    }
+
+    fun removeCustomModel(slug: String) {
+        val clean = slug.trim()
+        if (clean.isEmpty()) return
+        val updated = _uiState.value.config.withoutSavedCustomModel(clean)
+        configStore.saveConfig(updated)
+        _uiState.update {
+            it.copy(
+                config = updated,
+                toastMessage = "已移除模型: $clean"
+            )
+        }
+    }
+
+    private fun normalizeConfigWithSavedModel(raw: DevinConfig): DevinConfig {
+        val baseSaved = _uiState.value.config.savedCustomModels
+        val merged = raw.copy(
+            savedCustomModels = (raw.savedCustomModels + baseSaved)
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .distinct()
+        )
+        return if (merged.defaultModel == DevinModelMode.CUSTOM && merged.customModelSlug.isNotBlank()) {
+            merged.withSavedCustomModel(merged.customModelSlug)
+        } else {
+            merged
+        }
+    }
+
+    fun saveConfigOnly(newConfig: DevinConfig) {
+        val finalConfig = normalizeConfigWithSavedModel(newConfig)
+        configStore.saveConfig(finalConfig)
+        _uiState.update {
+            it.copy(
+                config = finalConfig,
                 isDemoMode = false,
                 connectionTestState = ConnectionTestState.Idle,
                 toastMessage = "配置已保存"
             )
         }
         startSmartPolling()
-        if (newConfig.isConfigured) {
+        if (finalConfig.isConfigured) {
             refreshSessions()
         }
         navigateBack()
     }
 
     fun testAndSaveConfig(newConfig: DevinConfig) {
+        val normalized = normalizeConfigWithSavedModel(newConfig)
         _uiState.update {
             it.copy(
-                config = newConfig,
+                config = normalized,
                 isDemoMode = false,
                 connectionTestState = ConnectionTestState.Testing
             )
         }
         viewModelScope.launch {
-            val effectiveConfig = if (newConfig.resolvedVersion() == ApiVersion.V3 && newConfig.orgId.isBlank()) {
-                val detected = runCatching { apiClient.fetchSelfOrgId(newConfig) }.getOrNull()
-                if (!detected.isNullOrBlank()) newConfig.copy(orgId = detected) else newConfig
+            val effectiveConfig = if (normalized.resolvedVersion() == ApiVersion.V3 && normalized.orgId.isBlank()) {
+                val detected = runCatching { apiClient.fetchSelfOrgId(normalized) }.getOrNull()
+                if (!detected.isNullOrBlank()) normalized.copy(orgId = detected) else normalized
             } else {
-                newConfig
+                normalized
             }
             configStore.saveConfig(effectiveConfig)
             _uiState.update { it.copy(config = effectiveConfig) }

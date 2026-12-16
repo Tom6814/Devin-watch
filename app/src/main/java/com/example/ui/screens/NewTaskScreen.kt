@@ -83,6 +83,8 @@ private val AcuOptions = listOf<Int?>(null, 2, 5, 10)
 fun NewTaskScreen(
     state: WatchUiState,
     onBack: () -> Unit,
+    onSaveCustomModel: (String) -> Unit,
+    onRemoveCustomModel: (String) -> Unit,
     onLaunch: (
         prompt: String,
         title: String?,
@@ -132,7 +134,7 @@ fun NewTaskScreen(
             modifier = Modifier
                 .weight(1f)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 8.dp, vertical = 6.dp),
+                .padding(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             // Expressive Model Selector Strip (including Preview modes)
@@ -150,10 +152,74 @@ fun NewTaskScreen(
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 items(
+                    items = state.config.savedCustomModels,
+                    key = { "saved_$it" }
+                ) { savedSlug ->
+                    val isSelected = selectedModel == DevinModelMode.CUSTOM &&
+                        customModelSlug.trim().equals(savedSlug, ignoreCase = true)
+                    val corner by animateDpAsState(
+                        targetValue = if (isSelected) 24.dp else 14.dp,
+                        animationSpec = ExpressiveMotion.SpatialDp,
+                        label = "saved_model_corner"
+                    )
+                    Surface(
+                        modifier = Modifier
+                            .heightIn(min = 52.dp)
+                            .clip(RoundedCornerShape(corner))
+                            .clickable {
+                                selectedModel = DevinModelMode.CUSTOM
+                                customModelSlug = savedSlug
+                            }
+                            .testTag("saved_model_option_$savedSlug"),
+                        shape = RoundedCornerShape(corner),
+                        color = if (isSelected) DevinModelMode.CUSTOM.containerColor() else WatchSurface,
+                        border = if (isSelected) {
+                            BorderStroke(1.5.dp, CyanPulse.copy(alpha = 0.8f))
+                        } else null
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Text(
+                                    text = savedSlug,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (isSelected) CyanPulse else TextPrimary
+                                )
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = CyanPulse.copy(alpha = 0.16f)
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.model_saved_badge),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = CyanPulse,
+                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                    )
+                                }
+                            }
+                            Text(
+                                text = "已保存 Preview",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (isSelected) CyanPulse.copy(alpha = 0.85f) else TextSecondary
+                            )
+                        }
+                    }
+                }
+
+                items(
                     items = DevinModelMode.entries,
                     key = { it.name }
                 ) { mode ->
-                    val isSelected = selectedModel == mode
+                    val isSelected = selectedModel == mode && (
+                        mode != DevinModelMode.CUSTOM ||
+                            state.config.savedCustomModels.none { it.equals(customModelSlug.trim(), ignoreCase = true) }
+                        )
                     val corner by animateDpAsState(
                         targetValue = if (isSelected) 24.dp else 14.dp,
                         animationSpec = ExpressiveMotion.SpatialDp,
@@ -221,30 +287,102 @@ fun NewTaskScreen(
             }
 
             if (selectedModel == DevinModelMode.CUSTOM) {
-                Surface(
+                val trimmedSlug = customModelSlug.trim()
+                val alreadySaved = state.config.savedCustomModels.any {
+                    it.equals(trimmedSlug, ignoreCase = true)
+                }
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    color = WatchSurface,
-                    border = BorderStroke(1.dp, CyanPulse.copy(alpha = 0.5f))
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
-                        if (customModelSlug.isEmpty()) {
-                            Text(
-                                text = stringResource(R.string.new_task_custom_model_hint),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = TextSecondary
+                    Surface(
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(16.dp),
+                        color = WatchSurface,
+                        border = BorderStroke(1.dp, CyanPulse.copy(alpha = 0.5f))
+                    ) {
+                        Box(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                            if (customModelSlug.isEmpty()) {
+                                Text(
+                                    text = stringResource(R.string.new_task_custom_model_hint),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TextSecondary
+                                )
+                            }
+                            BasicTextField(
+                                value = customModelSlug,
+                                onValueChange = { customModelSlug = it },
+                                singleLine = true,
+                                textStyle = MaterialTheme.typography.bodySmall.copy(color = TextPrimary),
+                                cursorBrush = SolidColor(CyanPulse),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("custom_model_slug_input")
                             )
                         }
-                        BasicTextField(
-                            value = customModelSlug,
-                            onValueChange = { customModelSlug = it },
-                            singleLine = true,
-                            textStyle = MaterialTheme.typography.bodySmall.copy(color = TextPrimary),
-                            cursorBrush = SolidColor(CyanPulse),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("custom_model_slug_input")
-                        )
+                    }
+                    Surface(
+                        modifier = Modifier
+                            .heightIn(min = 42.dp)
+                            .minimumInteractiveComponentSize()
+                            .clip(RoundedCornerShape(16.dp))
+                            .clickable(enabled = trimmedSlug.isNotEmpty() && !alreadySaved) {
+                                onSaveCustomModel(trimmedSlug)
+                            }
+                            .testTag("save_custom_model_button"),
+                        shape = RoundedCornerShape(16.dp),
+                        color = if (trimmedSlug.isNotEmpty() && !alreadySaved) CyanPulse else WatchSurfaceHigh
+                    ) {
+                        Box(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = if (alreadySaved) stringResource(R.string.model_saved_badge)
+                                else stringResource(R.string.model_save_action),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = if (trimmedSlug.isNotEmpty() && !alreadySaved) WatchBlack else TextSecondary
+                            )
+                        }
+                    }
+                }
+
+                if (state.config.savedCustomModels.isNotEmpty()) {
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        state.config.savedCustomModels.forEach { saved ->
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = WatchSurfaceHigh
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(start = 10.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = saved,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = TextPrimary,
+                                        modifier = Modifier.clickable { customModelSlug = saved }
+                                    )
+                                    Text(
+                                        text = "✕",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = TextSecondary,
+                                        modifier = Modifier
+                                            .clickable { onRemoveCustomModel(saved) }
+                                            .padding(horizontal = 4.dp, vertical = 2.dp)
+                                            .testTag("remove_saved_model_$saved")
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -544,6 +682,7 @@ fun NewTaskScreen(
                 shape = RoundedCornerShape(50),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .padding(horizontal = 10.dp)
                     .minimumInteractiveComponentSize()
                     .heightIn(min = 50.dp)
                     .testTag("launch_session_button")

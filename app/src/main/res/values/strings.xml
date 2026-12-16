@@ -61,6 +61,9 @@
     <string name="new_task_acu_limit">ACU 上限</string>
     <string name="new_task_model">选择模型 / Preview 模式</string>
     <string name="new_task_custom_model_hint">输入 Preview Mode ID（如 swe-2.1-high）</string>
+    <string name="model_save_action">保存</string>
+    <string name="model_saved_badge">已存</string>
+    <string name="model_saved_list_label">已保存模型（点按复用）</string>
     <string name="new_task_playbooks">Playbook 剧本</string>
     <string name="new_task_repos_hint">目标仓库 owner/repo（逗号分隔，可选）</string>
     <string name="new_task_advanced_toggle">标题 / 仓库 / ACU</string>
