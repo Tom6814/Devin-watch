@@ -27,9 +27,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -54,6 +54,8 @@ import com.example.data.model.ApiVersion
 import com.example.data.model.DevinModelMode
 import com.example.ui.WatchUiState
 import com.example.ui.components.ExpressiveSegmentedChip
+import com.example.ui.components.WatchBottomBar
+import com.example.ui.components.WatchBottomButton
 import com.example.ui.components.WatchErrorBanner
 import com.example.ui.components.WatchTopBar
 import com.example.ui.components.accentColor
@@ -126,15 +128,14 @@ fun NewTaskScreen(
     ) {
         WatchTopBar(
             title = stringResource(R.string.new_task_title),
-            badge = activeModelBadge,
-            onBack = onBack
+            badge = activeModelBadge
         )
 
         Column(
             modifier = Modifier
                 .weight(1f)
                 .verticalScroll(rememberScrollState())
-                .padding(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 24.dp),
+                .padding(horizontal = 10.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             // Expressive Model Selector Strip (including Preview modes)
@@ -654,10 +655,23 @@ fun NewTaskScreen(
             if (!state.errorMessage.isNullOrBlank()) {
                 WatchErrorBanner(message = state.errorMessage)
             }
+        }
 
-            Spacer(modifier = Modifier.height(2.dp))
-
-            Button(
+        WatchBottomBar {
+            WatchBottomButton(
+                icon = Icons.AutoMirrored.Filled.ArrowBack,
+                contentDescription = stringResource(R.string.action_back),
+                onClick = onBack,
+                testTag = "bottom_back_button",
+                modifier = Modifier.weight(0.65f)
+            )
+            WatchBottomButton(
+                icon = Icons.Filled.PlayArrow,
+                label = if (state.isCreatingSession) {
+                    stringResource(R.string.new_task_launching)
+                } else {
+                    "${stringResource(R.string.new_task_launch)} · $activeModelBadge"
+                },
                 onClick = {
                     val parsedRepos = reposInput
                         .split(',', ' ', '\n')
@@ -675,37 +689,11 @@ fun NewTaskScreen(
                     )
                 },
                 enabled = prompt.isNotBlank() && !state.isCreatingSession,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = CyanPulse,
-                    contentColor = WatchBlack
-                ),
-                shape = RoundedCornerShape(50),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 10.dp)
-                    .minimumInteractiveComponentSize()
-                    .heightIn(min = 50.dp)
-                    .testTag("launch_session_button")
-            ) {
-                if (state.isCreatingSession) {
-                    CircularProgressIndicator(
-                        color = WatchBlack,
-                        strokeWidth = 2.dp,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Text(
-                        text = stringResource(R.string.new_task_launching),
-                        style = MaterialTheme.typography.titleSmall,
-                        modifier = Modifier.padding(start = 8.dp)
-                    )
-                } else {
-                    Text(
-                        text = "${stringResource(R.string.new_task_launch)} · $activeModelBadge",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
+                isLoading = state.isCreatingSession,
+                isPrimary = true,
+                testTag = "launch_session_button",
+                modifier = Modifier.weight(1.65f)
+            )
         }
     }
 }

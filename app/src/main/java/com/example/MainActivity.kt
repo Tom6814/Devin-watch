@@ -100,7 +100,7 @@ fun DevinWatchApp(
                         onOpenSettings = { viewModel.navigateTo(WatchScreen.Settings) },
                         onOpenNewTask = { viewModel.navigateTo(WatchScreen.NewTask) },
                         onOpenSession = { id -> viewModel.openSessionDetail(id) },
-                        onCycleFilter = { viewModel.cycleFilter() },
+                        onSelectFilter = { filter -> viewModel.selectFilter(filter) },
                         onEnterDemo = { viewModel.enterDemoMode() },
                         onExitDemo = { viewModel.exitDemoMode() }
                     )
@@ -153,7 +153,7 @@ fun DevinWatchApp(
                     exit = fadeOut(),
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
-                        .padding(bottom = 24.dp)
+                        .padding(bottom = 86.dp)
                 ) {
                     Surface(
                         shape = RoundedCornerShape(50),

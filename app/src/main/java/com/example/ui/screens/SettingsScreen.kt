@@ -25,10 +25,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -57,6 +56,8 @@ import com.example.data.model.DevinModelMode
 import com.example.ui.ConnectionTestState
 import com.example.ui.WatchUiState
 import com.example.ui.components.ExpressiveSegmentedChip
+import com.example.ui.components.WatchBottomBar
+import com.example.ui.components.WatchBottomButton
 import com.example.ui.components.WatchTopBar
 import com.example.ui.components.accentColor
 import com.example.ui.components.containerColor
@@ -127,15 +128,14 @@ fun SettingsScreen(
     ) {
         WatchTopBar(
             title = stringResource(R.string.settings_title),
-            badge = draftConfig.resolvedVersion().label,
-            onBack = onBack
+            badge = draftConfig.resolvedVersion().label
         )
 
         Column(
             modifier = Modifier
                 .weight(1f)
                 .verticalScroll(rememberScrollState())
-                .padding(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 24.dp),
+                .padding(horizontal = 10.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             // Default Model Selection (Connected Expressive Pill Strip)
@@ -506,50 +506,31 @@ fun SettingsScreen(
                     }
                 }
             }
+        }
 
-            Spacer(modifier = Modifier.height(2.dp))
-
-            Button(
+        WatchBottomBar {
+            WatchBottomButton(
+                icon = Icons.AutoMirrored.Filled.ArrowBack,
+                contentDescription = stringResource(R.string.action_back),
+                onClick = onBack,
+                testTag = "bottom_back_button",
+                modifier = Modifier.weight(0.6f)
+            )
+            WatchBottomButton(
+                label = stringResource(R.string.settings_save_only),
+                onClick = { onSaveOnly(draftConfig) },
+                testTag = "save_only_button",
+                modifier = Modifier.weight(0.95f)
+            )
+            WatchBottomButton(
+                label = stringResource(R.string.settings_save_test_short),
                 onClick = { onTestAndSave(draftConfig) },
                 enabled = apiKey.isNotBlank(),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = CyanPulse,
-                    contentColor = WatchBlack
-                ),
-                shape = RoundedCornerShape(50),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 10.dp)
-                    .minimumInteractiveComponentSize()
-                    .heightIn(min = 48.dp)
-                    .testTag("test_save_button")
-            ) {
-                Text(
-                    text = stringResource(R.string.settings_save_test),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-
-            FilledTonalButton(
-                onClick = { onSaveOnly(draftConfig) },
-                colors = ButtonDefaults.filledTonalButtonColors(
-                    containerColor = WatchSurfaceHigh,
-                    contentColor = TextPrimary
-                ),
-                shape = RoundedCornerShape(50),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 10.dp)
-                    .minimumInteractiveComponentSize()
-                    .heightIn(min = 44.dp)
-                    .testTag("save_only_button")
-            ) {
-                Text(
-                    text = stringResource(R.string.settings_save_only),
-                    style = MaterialTheme.typography.labelMedium
-                )
-            }
+                isLoading = state.connectionTestState is ConnectionTestState.Testing,
+                isPrimary = true,
+                testTag = "test_save_button",
+                modifier = Modifier.weight(1.25f)
+            )
         }
     }
 }

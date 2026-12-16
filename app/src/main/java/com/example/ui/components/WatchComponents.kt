@@ -216,36 +216,25 @@ fun WatchTopBar(
     badge: String?,
     hasActivePulse: Boolean = false,
     showClock: Boolean = false,
-    isRefreshing: Boolean = false,
-    onBack: (() -> Unit)? = null,
-    onRefresh: (() -> Unit)? = null,
-    onSettings: (() -> Unit)? = null,
-    trailingContent: @Composable (() -> Unit)? = null
+    showPulseDot: Boolean = false
 ) {
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 6.dp)
+            .padding(start = 22.dp, end = 22.dp, top = 14.dp, bottom = 6.dp)
     ) {
-        val allowClockPill = showClock && maxWidth >= 260.dp
+        val allowClockPill = showClock && maxWidth >= 210.dp
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 48.dp),
+                .heightIn(min = 36.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            if (onBack != null) {
-                ExpressiveCircleIconButton(
-                    icon = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = stringResource(R.string.action_back),
-                    onClick = onBack,
-                    testTag = "top_back_button"
-                )
-            } else {
+            if (showPulseDot) {
                 Box(
                     modifier = Modifier
-                        .size(26.dp)
+                        .size(24.dp)
                         .clip(CircleShape)
                         .background(if (hasActivePulse) CyanMuted else WatchSurfaceHigh),
                     contentAlignment = Alignment.Center
@@ -260,6 +249,7 @@ fun WatchTopBar(
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
                 color = TextPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -280,96 +270,111 @@ fun WatchTopBar(
                         style = MaterialTheme.typography.labelSmall,
                         color = CyanOnContainer,
                         maxLines = 1,
-                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                     )
                 }
             }
-
-            if (onRefresh != null) {
-                Surface(
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .size(38.dp)
-                        .clip(CircleShape)
-                        .clickable(onClick = onRefresh)
-                        .testTag("top_refresh_button"),
-                    shape = CircleShape,
-                    color = WatchSurface
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        if (isRefreshing) {
-                            CircularProgressIndicator(
-                                color = CyanPulse,
-                                strokeWidth = 2.dp,
-                                modifier = Modifier.size(17.dp)
-                            )
-                        } else {
-                            Icon(
-                                imageVector = Icons.Filled.Refresh,
-                                contentDescription = stringResource(R.string.action_refresh),
-                                tint = TextSecondary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
-                }
-            }
-
-            if (onSettings != null) {
-                ExpressiveCircleIconButton(
-                    icon = Icons.Filled.Settings,
-                    contentDescription = stringResource(R.string.action_settings),
-                    onClick = onSettings,
-                    testTag = "top_settings_button"
-                )
-            }
-
-            trailingContent?.invoke()
         }
     }
 }
 
 @Composable
-fun ExpressiveCircleIconButton(
-    icon: ImageVector,
-    contentDescription: String,
+fun WatchBottomBar(
+    modifier: Modifier = Modifier,
+    content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit
+) {
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 16.dp),
+        shape = RoundedCornerShape(30.dp),
+        color = WatchSurface,
+        border = BorderStroke(1.dp, WatchSurfaceHighest)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            content = content
+        )
+    }
+}
+
+@Composable
+fun WatchBottomButton(
     onClick: () -> Unit,
     testTag: String,
-    tint: Color = TextPrimary,
-    containerColor: Color = WatchSurface
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+    label: String? = null,
+    contentDescription: String = label.orEmpty(),
+    isPrimary: Boolean = false,
+    isLoading: Boolean = false,
+    enabled: Boolean = true,
+    containerColor: Color = if (isPrimary) CyanPulse else WatchSurfaceHigh,
+    contentColor: Color = if (isPrimary) WatchBlack else TextPrimary
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.90f else 1f,
+        targetValue = if (pressed && enabled) 0.94f else 1f,
         animationSpec = ExpressiveMotion.SpatialFloat,
-        label = "circle_scale"
+        label = "bottom_btn_scale"
     )
+    val effectiveContainer = if (enabled) containerColor else WatchSurfaceHigh.copy(alpha = 0.65f)
+    val effectiveContent = if (enabled) contentColor else TextSecondary
+
     Surface(
-        modifier = Modifier
+        modifier = modifier
             .minimumInteractiveComponentSize()
-            .size(38.dp)
+            .heightIn(min = 56.dp)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
             }
-            .clip(CircleShape)
+            .clip(RoundedCornerShape(24.dp))
             .clickable(
+                enabled = enabled && !isLoading,
                 interactionSource = interactionSource,
-                indication = null,
+                indication = androidx.compose.material3.ripple(),
                 onClick = onClick
             )
             .testTag(testTag),
-        shape = CircleShape,
-        color = containerColor
+        shape = RoundedCornerShape(24.dp),
+        color = effectiveContainer
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(
-                imageVector = icon,
-                contentDescription = contentDescription,
-                tint = tint,
-                modifier = Modifier.size(18.dp)
-            )
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            if (isLoading) {
+                CircularProgressIndicator(
+                    color = effectiveContent,
+                    strokeWidth = 2.2.dp,
+                    modifier = Modifier.size(20.dp)
+                )
+            } else if (icon != null) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = if (label == null) contentDescription else null,
+                    tint = effectiveContent,
+                    modifier = Modifier.size(21.dp)
+                )
+            }
+            if (!label.isNullOrBlank()) {
+                Text(
+                    text = label,
+                    style = if (isPrimary) MaterialTheme.typography.titleSmall else MaterialTheme.typography.labelLarge,
+                    fontWeight = if (isPrimary) FontWeight.Bold else FontWeight.SemiBold,
+                    color = effectiveContent,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = if (icon != null || isLoading) Modifier.padding(start = 5.dp) else Modifier
+                )
+            }
         }
     }
 }

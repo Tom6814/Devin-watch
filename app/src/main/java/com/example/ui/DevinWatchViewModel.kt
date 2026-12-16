@@ -127,6 +127,10 @@ class DevinWatchViewModel(application: Application) : AndroidViewModel(applicati
         _uiState.update { it.copy(filter = it.filter.next()) }
     }
 
+    fun selectFilter(filter: SessionFilter) {
+        _uiState.update { it.copy(filter = filter) }
+    }
+
     fun clearToast() {
         _uiState.update { it.copy(toastMessage = null) }
     }

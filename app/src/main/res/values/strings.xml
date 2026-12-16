@@ -9,6 +9,7 @@
     <string name="action_new_task">新建任务</string>
     <string name="action_setup_now">立即配置</string>
     <string name="action_demo_preview">模拟预览 (Demo)</string>
+    <string name="action_demo_short">模拟预览</string>
     <string name="action_exit_demo">退出模拟</string>
 
     <!-- Onboarding / Empty -->
@@ -49,6 +50,8 @@
     <string name="detail_open_web">网页</string>
     <string name="detail_open_pr">PR</string>
     <string name="detail_structured_output">结构化输出</string>
+    <string name="detail_actions">控制</string>
+    <string name="detail_actions_close">收起</string>
     <string name="detail_copied">已复制</string>
 
     <!-- New Task -->
@@ -82,5 +85,6 @@
     <string name="settings_font_scale">手表字号</string>
     <string name="settings_paste">粘贴</string>
     <string name="settings_save_test">保存并测试连接</string>
+    <string name="settings_save_test_short">测试保存</string>
     <string name="settings_save_only">仅保存</string>
 </resources>

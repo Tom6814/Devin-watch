@@ -28,9 +28,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -65,9 +67,10 @@ import com.example.data.model.DevinQuestionPrompt
 import com.example.data.model.QuestionOptionParser
 import com.example.data.model.SessionStatus
 import com.example.ui.WatchUiState
-import com.example.ui.components.ExpressiveCircleIconButton
 import com.example.ui.components.ModelPillBadge
 import com.example.ui.components.StatusBadge
+import com.example.ui.components.WatchBottomBar
+import com.example.ui.components.WatchBottomButton
 import com.example.ui.components.WatchErrorBanner
 import com.example.ui.components.WatchTopBar
 import com.example.ui.theme.AmberContainer
@@ -148,23 +151,7 @@ fun SessionDetailScreen(
     ) {
         WatchTopBar(
             title = session?.title ?: sessionId.take(10),
-            badge = null,
-            isRefreshing = state.isLoadingDetail,
-            onBack = onBack,
-            onRefresh = onRefresh,
-            trailingContent = {
-                ExpressiveCircleIconButton(
-                    icon = if (showActionsPanel) Icons.Filled.Close else Icons.Filled.MoreVert,
-                    contentDescription = "Actions",
-                    onClick = {
-                        showActionsPanel = !showActionsPanel
-                        confirmTerminate = false
-                    },
-                    testTag = "detail_more_button",
-                    tint = TextSecondary,
-                    containerColor = WatchSurface
-                )
-            }
+            badge = null
         )
 
         // Expressive Tonal Telemetry Strip
@@ -172,7 +159,7 @@ fun SessionDetailScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                    .padding(horizontal = 14.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
@@ -432,7 +419,7 @@ fun SessionDetailScreen(
                         start = 8.dp,
                         end = 8.dp,
                         top = 6.dp,
-                        bottom = if (session?.status == SessionStatus.STOPPED) 24.dp else 8.dp
+                        bottom = 8.dp
                     ),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
@@ -460,60 +447,60 @@ fun SessionDetailScreen(
                                 }
                             )
                         }
-                    }
-                }
-            }
-        }
-
-        // Wrist-First Quick Replies (shown when no structured question options are active) + Expressive Pill Dock
-        if (session?.status != SessionStatus.STOPPED) {
-            if (questionPrompt == null) {
-                LazyRow(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 4.dp),
-                    contentPadding = PaddingValues(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    items(QuickReplies) { quick ->
-                        Surface(
-                            modifier = Modifier
-                                .heightIn(min = 38.dp)
-                                .clip(RoundedCornerShape(50))
-                                .clickable(enabled = !state.isSendingMessage) {
-                                    onSendMessage(quick)
-                                }
-                                .testTag("quick_reply_${quick.hashCode()}"),
-                            shape = RoundedCornerShape(50),
-                            color = WatchSurfaceHigh
-                        ) {
-                            Box(
-                                modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
-                                contentAlignment = Alignment.Center
+                    } else if (session?.status != SessionStatus.STOPPED) {
+                        item(key = "quick_replies_row") {
+                            LazyRow(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 2.dp),
+                                contentPadding = PaddingValues(horizontal = 2.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Text(
-                                    text = quick,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = CyanPulse
-                                )
+                                items(QuickReplies) { quick ->
+                                    Surface(
+                                        modifier = Modifier
+                                            .heightIn(min = 40.dp)
+                                            .clip(RoundedCornerShape(50))
+                                            .clickable(enabled = !state.isSendingMessage) {
+                                                onSendMessage(quick)
+                                            }
+                                            .testTag("quick_reply_${quick.hashCode()}"),
+                                        shape = RoundedCornerShape(50),
+                                        color = WatchSurfaceHigh
+                                    ) {
+                                        Box(
+                                            modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = quick,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = CyanPulse
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
                 }
             }
+        }
 
+        // Reply Input Dock (above enlarged bottom bar)
+        if (session?.status != SessionStatus.STOPPED) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 18.dp),
+                    .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Surface(
                     modifier = Modifier
                         .weight(1f)
-                        .heightIn(min = 48.dp),
-                    shape = RoundedCornerShape(24.dp),
+                        .heightIn(min = 50.dp),
+                    shape = RoundedCornerShape(25.dp),
                     color = WatchSurface,
                     border = if (selectedOptionKey != null) {
                         BorderStroke(1.2.dp, AmberSignal.copy(alpha = 0.7f))
@@ -555,8 +542,8 @@ fun SessionDetailScreen(
 
                 Surface(
                     modifier = Modifier
-                        .size(48.dp)
                         .minimumInteractiveComponentSize()
+                        .size(50.dp)
                         .clip(CircleShape)
                         .clickable(
                             enabled = replyText.isNotBlank() && !state.isSendingMessage
@@ -582,12 +569,42 @@ fun SessionDetailScreen(
                                 imageVector = Icons.AutoMirrored.Filled.Send,
                                 contentDescription = stringResource(R.string.detail_send),
                                 tint = if (replyText.isNotBlank()) WatchBlack else TextSecondary,
-                                modifier = Modifier.size(20.dp)
+                                modifier = Modifier.size(21.dp)
                             )
                         }
                     }
                 }
             }
+        }
+
+        // Enlarged Bottom Navigation & Control Bar
+        WatchBottomBar {
+            WatchBottomButton(
+                icon = Icons.AutoMirrored.Filled.ArrowBack,
+                contentDescription = stringResource(R.string.action_back),
+                onClick = onBack,
+                testTag = "bottom_back_button",
+                modifier = Modifier.weight(0.95f)
+            )
+            WatchBottomButton(
+                icon = Icons.Filled.Refresh,
+                contentDescription = stringResource(R.string.action_refresh),
+                onClick = onRefresh,
+                isLoading = state.isLoadingDetail,
+                testTag = "bottom_refresh_button",
+                modifier = Modifier.weight(0.95f)
+            )
+            WatchBottomButton(
+                icon = if (showActionsPanel) Icons.Filled.Close else Icons.Filled.MoreVert,
+                label = stringResource(if (showActionsPanel) R.string.detail_actions_close else R.string.detail_actions),
+                onClick = {
+                    showActionsPanel = !showActionsPanel
+                    confirmTerminate = false
+                },
+                isPrimary = showActionsPanel,
+                testTag = "detail_more_button",
+                modifier = Modifier.weight(1.25f)
+            )
         }
     }
 }
