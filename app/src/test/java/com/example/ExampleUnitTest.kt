@@ -199,4 +199,41 @@ class ExampleUnitTest {
         assertEquals(listOf("swe-2.2-preview"), afterRemove.savedCustomModels)
         assertEquals("swe-2.2-preview", afterRemove.customModelSlug)
     }
+
+    @Test
+    fun formatTextWithAttachments_formatsV1LinesAndKeepsV3Clean() {
+        val client = DevinApiClient()
+        val urls = listOf(
+            "https://api.devin.ai/attachments/screen.png",
+            "https://api.devin.ai/attachments/screen.png",
+            "https://api.devin.ai/attachments/log.txt"
+        )
+
+        val v1Formatted = client.formatTextWithAttachments(
+            text = "请看报错截图",
+            attachmentUrls = urls,
+            version = ApiVersion.V1
+        )
+        assertEquals(
+            "请看报错截图\nATTACHMENT:\"https://api.devin.ai/attachments/screen.png\"\nATTACHMENT:\"https://api.devin.ai/attachments/log.txt\"",
+            v1Formatted
+        )
+
+        val v1AttachmentOnly = client.formatTextWithAttachments(
+            text = "   ",
+            attachmentUrls = listOf("https://api.devin.ai/attachments/screen.png"),
+            version = ApiVersion.V1
+        )
+        assertEquals(
+            "请查看附件\nATTACHMENT:\"https://api.devin.ai/attachments/screen.png\"",
+            v1AttachmentOnly
+        )
+
+        val v3Formatted = client.formatTextWithAttachments(
+            text = "请看报错截图",
+            attachmentUrls = urls,
+            version = ApiVersion.V3
+        )
+        assertEquals("请看报错截图", v3Formatted)
+    }
 }

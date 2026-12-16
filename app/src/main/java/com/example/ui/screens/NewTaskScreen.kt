@@ -1,6 +1,10 @@
 package com.example.ui.screens
 
+import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.BorderStroke
@@ -30,6 +34,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -46,8 +52,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.model.ApiVersion
@@ -87,6 +95,8 @@ fun NewTaskScreen(
     onBack: () -> Unit,
     onSaveCustomModel: (String) -> Unit,
     onRemoveCustomModel: (String) -> Unit,
+    onPickAttachmentUri: (Uri) -> Unit,
+    onRemoveAttachment: (String) -> Unit,
     onLaunch: (
         prompt: String,
         title: String?,
@@ -99,6 +109,18 @@ fun NewTaskScreen(
     ) -> Unit
 ) {
     BackHandler(onBack = onBack)
+
+    val pickImageLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) onPickAttachmentUri(uri)
+    }
+
+    val pickFileLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) onPickAttachmentUri(uri)
+    }
 
     var prompt by remember { mutableStateOf("") }
     var title by remember { mutableStateOf("") }
@@ -518,6 +540,136 @@ fun NewTaskScreen(
                 }
             }
 
+            // Watch Attachment Upload (Zero-Permission Photo Picker & SAF File Picker)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .heightIn(min = 42.dp)
+                        .clip(RoundedCornerShape(50))
+                        .clickable(enabled = !state.isUploadingAttachment) {
+                            pickImageLauncher.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                            )
+                        }
+                        .testTag("pick_task_image_button"),
+                    shape = RoundedCornerShape(50),
+                    color = WatchSurfaceHigh
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_image),
+                            contentDescription = stringResource(R.string.detail_upload_image),
+                            tint = CyanPulse,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = stringResource(R.string.detail_upload_image),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = TextPrimary
+                        )
+                    }
+                }
+
+                Surface(
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .heightIn(min = 42.dp)
+                        .clip(RoundedCornerShape(50))
+                        .clickable(enabled = !state.isUploadingAttachment) {
+                            pickFileLauncher.launch(arrayOf("*/*"))
+                        }
+                        .testTag("pick_task_file_button"),
+                    shape = RoundedCornerShape(50),
+                    color = WatchSurfaceHigh
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_attach_file),
+                            contentDescription = stringResource(R.string.detail_upload_file),
+                            tint = CyanPulse,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = stringResource(R.string.detail_upload_file),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = TextPrimary
+                        )
+                    }
+                }
+
+                if (state.isUploadingAttachment) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        CircularProgressIndicator(
+                            color = CyanPulse,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Text(
+                            text = stringResource(R.string.detail_uploading),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = CyanPulse
+                        )
+                    }
+                }
+            }
+
+            if (state.pendingNewTaskAttachments.isNotEmpty()) {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    state.pendingNewTaskAttachments.forEach { att ->
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = CyanPulse.copy(alpha = 0.14f),
+                            border = BorderStroke(1.dp, CyanPulse.copy(alpha = 0.45f))
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(start = 10.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = "📎 ${att.name}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = TextPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
+                                Text(
+                                    text = "✕",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = CyanPulse,
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .clickable { onRemoveAttachment(att.id) }
+                                        .padding(horizontal = 4.dp, vertical = 2.dp)
+                                        .testTag("remove_task_attachment_${att.id}")
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             // Optional Advanced Toggle
             Surface(
                 modifier = Modifier
@@ -688,7 +840,9 @@ fun NewTaskScreen(
                         parsedRepos
                     )
                 },
-                enabled = prompt.isNotBlank() && !state.isCreatingSession,
+                enabled = (prompt.isNotBlank() || state.pendingNewTaskAttachments.isNotEmpty()) &&
+                    !state.isCreatingSession &&
+                    !state.isUploadingAttachment,
                 isLoading = state.isCreatingSession,
                 isPrimary = true,
                 testTag = "launch_session_button",

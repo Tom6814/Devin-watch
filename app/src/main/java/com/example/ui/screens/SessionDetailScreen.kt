@@ -3,6 +3,10 @@ package com.example.ui.screens
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -53,8 +57,8 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -108,6 +112,9 @@ fun SessionDetailScreen(
     onBack: () -> Unit,
     onRefresh: () -> Unit,
     onSendMessage: (String) -> Unit,
+    onPickReplyAttachment: (Uri) -> Unit,
+    onRemoveReplyAttachment: (String) -> Unit,
+    onShowToast: (String) -> Unit,
     onTerminate: () -> Unit,
     onSleep: () -> Unit,
     onArchive: () -> Unit,
@@ -123,6 +130,32 @@ fun SessionDetailScreen(
     var confirmTerminate by remember { mutableStateOf(false) }
     var showStructuredOutput by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
+
+    val pickImageLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) onPickReplyAttachment(uri)
+    }
+
+    val pickFileLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) onPickReplyAttachment(uri)
+    }
+
+    fun openInWatchBrowser(rawUrl: String) {
+        val target = rawUrl.trim()
+        if (target.isEmpty()) return
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(target)).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching {
+            context.startActivity(intent)
+        }.onFailure {
+            clipboard.setText(AnnotatedString(target))
+            onShowToast("未检测到浏览器，已复制链接")
+        }
+    }
 
     val messages = session?.messages.orEmpty()
     val questionPrompt = remember(
@@ -154,23 +187,27 @@ fun SessionDetailScreen(
             badge = null
         )
 
-        // Expressive Tonal Telemetry Strip
+        // Expressive Tonal Telemetry Strip (FlowRow prevents PR/Web link clipping on narrow watches)
         if (session != null) {
-            Row(
+            FlowRow(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 14.dp, vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                StatusBadge(
-                    status = session.status,
-                    isAwaitingApproval = session.isAwaitingApproval
-                )
-                ModelPillBadge(
-                    mode = session.modelMode,
-                    rawMode = session.rawModelMode
-                )
+                Box(modifier = Modifier.align(Alignment.CenterVertically)) {
+                    StatusBadge(
+                        status = session.status,
+                        isAwaitingApproval = session.isAwaitingApproval
+                    )
+                }
+                Box(modifier = Modifier.align(Alignment.CenterVertically)) {
+                    ModelPillBadge(
+                        mode = session.modelMode,
+                        rawMode = session.rawModelMode
+                    )
+                }
 
                 val acu = session.acusConsumed?.let {
                     String.format(Locale.US, "%.2f ACU", it)
@@ -179,11 +216,10 @@ fun SessionDetailScreen(
                     Text(
                         text = acu,
                         style = MaterialTheme.typography.labelSmall,
-                        color = TextSecondary
+                        color = TextSecondary,
+                        modifier = Modifier.align(Alignment.CenterVertically)
                     )
                 }
-
-                Spacer(modifier = Modifier.weight(1f))
 
                 val firstPr = session.pullRequests.firstOrNull()
                 if (firstPr != null) {
@@ -192,13 +228,8 @@ fun SessionDetailScreen(
                         containerColor = EmeraldContainer,
                         contentColor = EmeraldOnContainer,
                         testTag = "open_pr_button",
-                        onClick = {
-                            runCatching {
-                                context.startActivity(
-                                    Intent(Intent.ACTION_VIEW, Uri.parse(firstPr.url))
-                                )
-                            }
-                        }
+                        iconRes = R.drawable.ic_open_in_new,
+                        onClick = { openInWatchBrowser(firstPr.url) }
                     )
                 }
 
@@ -208,13 +239,8 @@ fun SessionDetailScreen(
                         containerColor = CyanMuted,
                         contentColor = CyanOnContainer,
                         testTag = "open_web_button",
-                        onClick = {
-                            runCatching {
-                                context.startActivity(
-                                    Intent(Intent.ACTION_VIEW, Uri.parse(session.url))
-                                )
-                            }
-                        }
+                        iconRes = R.drawable.ic_open_in_new,
+                        onClick = { openInWatchBrowser(session.url) }
                     )
                 }
             }
@@ -242,14 +268,28 @@ fun SessionDetailScreen(
                             containerColor = WatchSurface,
                             contentColor = TextSecondary,
                             testTag = "copy_session_id_button",
-                            onClick = { clipboard.setText(AnnotatedString(session.id)) },
+                            onClick = {
+                                clipboard.setText(AnnotatedString(session.id))
+                                onShowToast("已复制会话 ID")
+                            },
                             modifier = Modifier.weight(1f)
                         )
+                        if (!session.url.isNullOrBlank()) {
+                            TonalPillButton(
+                                label = stringResource(R.string.detail_open_browser),
+                                containerColor = CyanMuted,
+                                contentColor = CyanOnContainer,
+                                testTag = "open_browser_drawer_button",
+                                iconRes = R.drawable.ic_open_in_new,
+                                onClick = { openInWatchBrowser(session.url) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
                         if (!session.structuredOutput.isNullOrBlank()) {
                             TonalPillButton(
                                 label = stringResource(R.string.detail_structured_output),
-                                containerColor = CyanMuted,
-                                contentColor = CyanOnContainer,
+                                containerColor = WatchSurface,
+                                contentColor = CyanPulse,
                                 testTag = "toggle_structured_output",
                                 onClick = { showStructuredOutput = !showStructuredOutput },
                                 modifier = Modifier.weight(1f)
@@ -320,15 +360,7 @@ fun SessionDetailScreen(
                                     containerColor = WatchSurface,
                                     contentColor = CyanPulse,
                                     testTag = "attachment_${att.id}",
-                                    onClick = {
-                                        runCatching {
-                                            context.startActivity(
-                                                Intent(Intent.ACTION_VIEW, Uri.parse(att.url))
-                                            )
-                                        }.onFailure {
-                                            clipboard.setText(AnnotatedString(att.url))
-                                        }
-                                    }
+                                    onClick = { openInWatchBrowser(att.url) }
                                 )
                             }
                         }
@@ -487,90 +519,226 @@ fun SessionDetailScreen(
             }
         }
 
-        // Reply Input Dock (above enlarged bottom bar)
+        // Reply Input & Watch Attachment Dock (above enlarged bottom bar)
         if (session?.status != SessionStatus.STOPPED) {
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Surface(
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 50.dp),
-                    shape = RoundedCornerShape(25.dp),
-                    color = WatchSurface,
-                    border = if (selectedOptionKey != null) {
-                        BorderStroke(1.2.dp, AmberSignal.copy(alpha = 0.7f))
-                    } else null
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(
+                    Surface(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        contentAlignment = Alignment.CenterStart
+                            .minimumInteractiveComponentSize()
+                            .heightIn(min = 34.dp)
+                            .clip(RoundedCornerShape(50))
+                            .clickable(enabled = !state.isUploadingAttachment && !state.isSendingMessage) {
+                                pickImageLauncher.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                )
+                            }
+                            .testTag("pick_reply_image_button"),
+                        shape = RoundedCornerShape(50),
+                        color = WatchSurfaceHigh
                     ) {
-                        if (replyText.isEmpty()) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_image),
+                                contentDescription = stringResource(R.string.detail_upload_image),
+                                tint = CyanPulse,
+                                modifier = Modifier.size(14.dp)
+                            )
                             Text(
-                                text = stringResource(
-                                    if (questionPrompt != null) R.string.detail_custom_reply_hint
-                                    else R.string.detail_reply_hint
-                                ),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = TextSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                text = stringResource(R.string.detail_upload_image),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TextPrimary
                             )
                         }
-                        BasicTextField(
-                            value = replyText,
-                            onValueChange = {
-                                replyText = it
-                                selectedOptionKey = null
-                            },
-                            maxLines = 2,
-                            textStyle = MaterialTheme.typography.bodyMedium.copy(color = TextPrimary),
-                            cursorBrush = SolidColor(CyanPulse),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("reply_input")
-                        )
+                    }
+
+                    Surface(
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .heightIn(min = 34.dp)
+                            .clip(RoundedCornerShape(50))
+                            .clickable(enabled = !state.isUploadingAttachment && !state.isSendingMessage) {
+                                pickFileLauncher.launch(arrayOf("*/*"))
+                            }
+                            .testTag("pick_reply_file_button"),
+                        shape = RoundedCornerShape(50),
+                        color = WatchSurfaceHigh
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_attach_file),
+                                contentDescription = stringResource(R.string.detail_upload_file),
+                                tint = CyanPulse,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = stringResource(R.string.detail_upload_file),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TextPrimary
+                            )
+                        }
+                    }
+
+                    if (state.isUploadingAttachment) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            CircularProgressIndicator(
+                                color = CyanPulse,
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Text(
+                                text = stringResource(R.string.detail_uploading),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = CyanPulse
+                            )
+                        }
                     }
                 }
 
-                Surface(
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .size(50.dp)
-                        .clip(CircleShape)
-                        .clickable(
-                            enabled = replyText.isNotBlank() && !state.isSendingMessage
-                        ) {
-                            val toSend = replyText
-                            replyText = ""
-                            selectedOptionKey = null
-                            onSendMessage(toSend)
+                if (state.pendingReplyAttachments.isNotEmpty()) {
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        state.pendingReplyAttachments.forEach { att ->
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = CyanPulse.copy(alpha = 0.14f),
+                                border = BorderStroke(1.dp, CyanPulse.copy(alpha = 0.45f))
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(start = 8.dp, end = 4.dp, top = 3.dp, bottom = 3.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = "📎 ${att.name}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = TextPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false)
+                                    )
+                                    Text(
+                                        text = "✕",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = CyanPulse,
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .clickable { onRemoveReplyAttachment(att.id) }
+                                            .padding(horizontal = 4.dp, vertical = 2.dp)
+                                            .testTag("remove_reply_attachment_${att.id}")
+                                    )
+                                }
+                            }
                         }
-                        .testTag("send_reply_button"),
-                    shape = CircleShape,
-                    color = if (replyText.isNotBlank()) CyanPulse else WatchSurfaceHigh
+                    }
+                }
+
+                val canSend = (replyText.isNotBlank() || state.pendingReplyAttachments.isNotEmpty()) &&
+                    !state.isSendingMessage &&
+                    !state.isUploadingAttachment
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        if (state.isSendingMessage) {
-                            CircularProgressIndicator(
-                                color = WatchBlack,
-                                strokeWidth = 2.dp,
-                                modifier = Modifier.size(18.dp)
+                    Surface(
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 50.dp),
+                        shape = RoundedCornerShape(25.dp),
+                        color = WatchSurface,
+                        border = if (selectedOptionKey != null) {
+                            BorderStroke(1.2.dp, AmberSignal.copy(alpha = 0.7f))
+                        } else null
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            contentAlignment = Alignment.CenterStart
+                        ) {
+                            if (replyText.isEmpty()) {
+                                Text(
+                                    text = stringResource(
+                                        if (questionPrompt != null) R.string.detail_custom_reply_hint
+                                        else R.string.detail_reply_hint
+                                    ),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = TextSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            BasicTextField(
+                                value = replyText,
+                                onValueChange = {
+                                    replyText = it
+                                    selectedOptionKey = null
+                                },
+                                maxLines = 2,
+                                textStyle = MaterialTheme.typography.bodyMedium.copy(color = TextPrimary),
+                                cursorBrush = SolidColor(CyanPulse),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("reply_input")
                             )
-                        } else {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.Send,
-                                contentDescription = stringResource(R.string.detail_send),
-                                tint = if (replyText.isNotBlank()) WatchBlack else TextSecondary,
-                                modifier = Modifier.size(21.dp)
-                            )
+                        }
+                    }
+
+                    Surface(
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .size(50.dp)
+                            .clip(CircleShape)
+                            .clickable(enabled = canSend) {
+                                val toSend = replyText
+                                replyText = ""
+                                selectedOptionKey = null
+                                onSendMessage(toSend)
+                            }
+                            .testTag("send_reply_button"),
+                        shape = CircleShape,
+                        color = if (canSend) CyanPulse else WatchSurfaceHigh
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            if (state.isSendingMessage) {
+                                CircularProgressIndicator(
+                                    color = WatchBlack,
+                                    strokeWidth = 2.dp,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.Send,
+                                    contentDescription = stringResource(R.string.detail_send),
+                                    tint = if (canSend) WatchBlack else TextSecondary,
+                                    modifier = Modifier.size(21.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -800,10 +968,12 @@ private fun TonalPillButton(
     contentColor: Color,
     testTag: String,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    iconRes: Int? = null
 ) {
     Surface(
         modifier = modifier
+            .minimumInteractiveComponentSize()
             .heightIn(min = 36.dp)
             .clip(RoundedCornerShape(50))
             .clickable(onClick = onClick)
@@ -811,10 +981,19 @@ private fun TonalPillButton(
         shape = RoundedCornerShape(50),
         color = containerColor
     ) {
-        Box(
+        Row(
             modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
-            contentAlignment = Alignment.Center
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)
         ) {
+            if (iconRes != null) {
+                Icon(
+                    painter = painterResource(iconRes),
+                    contentDescription = null,
+                    tint = contentColor,
+                    modifier = Modifier.size(13.dp)
+                )
+            }
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,

@@ -20,6 +20,8 @@ import okhttp3.Callback
 import okhttp3.ConnectionPool
 import okhttp3.ConnectionSpec
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -207,6 +209,37 @@ class DevinApiClient {
         }
     }
 
+    suspend fun uploadAttachment(
+        config: DevinConfig,
+        fileName: String,
+        mimeType: String?,
+        bytes: ByteArray
+    ): DevinAttachment = withContext(Dispatchers.IO) {
+        validateConfig(config)
+        val base = config.normalizedBaseUrl()
+        val version = config.resolvedVersion()
+        val url = if (version == ApiVersion.V3) {
+            "$base/v3/organizations/${encode(config.orgId)}/attachments"
+        } else {
+            "$base/v1/attachments"
+        }
+        val safeName = fileName.trim().ifEmpty { "watch_upload_${System.currentTimeMillis()}" }
+        val mediaType = (mimeType?.takeIf { it.isNotBlank() } ?: "application/octet-stream").toMediaTypeOrNull()
+        val multipartBody = MultipartBody.Builder()
+            .setType(MultipartBody.FORM)
+            .addFormDataPart("file", safeName, bytes.toRequestBody(mediaType))
+            .build()
+
+        val body = executeJsonRequest(
+            Request.Builder()
+                .url(url)
+                .header("Authorization", "Bearer ${config.apiKey.trim()}")
+                .post(multipartBody)
+                .build()
+        )
+        parseUploadAttachmentResponse(body, safeName)
+    }
+
     suspend fun createSession(
         config: DevinConfig,
         prompt: String,
@@ -216,15 +249,23 @@ class DevinApiClient {
         modelMode: DevinModelMode = DevinModelMode.DEFAULT,
         customModelSlug: String = config.customModelSlug,
         playbookId: String? = null,
-        repos: List<String> = emptyList()
+        repos: List<String> = emptyList(),
+        attachmentUrls: List<String> = emptyList()
     ): String = withContext(Dispatchers.IO) {
         validateConfig(config)
         val base = config.normalizedBaseUrl()
         val version = config.resolvedVersion()
         val apiMode = config.resolveApiMode(modelMode, customModelSlug)
+        val cleanAttachments = attachmentUrls.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        val effectivePrompt = formatTextWithAttachments(
+            text = prompt,
+            attachmentUrls = cleanAttachments,
+            version = version,
+            defaultIfEmpty = "请查看附件"
+        )
 
         fun buildPayload(includeMode: Boolean): JSONObject = JSONObject().apply {
-            put("prompt", prompt.trim())
+            put("prompt", effectivePrompt)
             if (!title.isNullOrBlank()) put("title", title.trim())
             if (maxAcuLimit != null && maxAcuLimit > 0) put("max_acu_limit", maxAcuLimit)
             if (includeMode && apiMode != null) put("devin_mode", apiMode)
@@ -234,6 +275,9 @@ class DevinApiClient {
                 val cleanRepos = repos.map { it.trim() }.filter { it.isNotEmpty() }
                 if (cleanRepos.isNotEmpty()) {
                     put("repos", JSONArray(cleanRepos))
+                }
+                if (cleanAttachments.isNotEmpty()) {
+                    put("attachment_urls", JSONArray(cleanAttachments))
                 }
             }
         }
@@ -273,7 +317,8 @@ class DevinApiClient {
     suspend fun sendMessage(
         config: DevinConfig,
         sessionId: String,
-        message: String
+        message: String,
+        attachmentUrls: List<String> = emptyList()
     ) = withContext(Dispatchers.IO) {
         validateConfig(config)
         val base = config.normalizedBaseUrl()
@@ -284,8 +329,18 @@ class DevinApiClient {
         } else {
             "$base/v1/sessions/$encodedId/message"
         }
+        val cleanAttachments = attachmentUrls.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        val effectiveMessage = formatTextWithAttachments(
+            text = message,
+            attachmentUrls = cleanAttachments,
+            version = version,
+            defaultIfEmpty = "请查看附件"
+        )
         val payload = JSONObject().apply {
-            put("message", message.trim())
+            put("message", effectiveMessage)
+            if (version == ApiVersion.V3 && cleanAttachments.isNotEmpty()) {
+                put("attachment_urls", JSONArray(cleanAttachments))
+            }
         }
         executeJsonRequest(
             Request.Builder()
@@ -604,6 +659,59 @@ class DevinApiClient {
         return result
     }
 
+    internal fun parseUploadAttachmentResponse(raw: String, fallbackName: String): DevinAttachment {
+        val trimmed = raw.trim()
+        if (trimmed.startsWith("{")) {
+            val obj = JSONObject(trimmed)
+            val url = obj.optString("url")
+                .ifBlank { obj.optString("attachment_url") }
+            if (url.isBlank()) {
+                throw DevinApiException(500, "Upload response missing attachment URL")
+            }
+            val id = obj.optString("attachment_id")
+                .ifBlank { obj.optString("id") }
+                .ifBlank { "att_${System.currentTimeMillis()}" }
+            val name = obj.optString("name")
+                .takeIf { it.isNotBlank() && it != "null" }
+                ?: fallbackName
+            val contentType = obj.optString("content_type")
+                .takeIf { it.isNotBlank() && it != "null" }
+            return DevinAttachment(
+                id = id,
+                name = name,
+                url = url,
+                contentType = contentType,
+                source = "user"
+            )
+        }
+        val unquotedUrl = trimmed.removeSurrounding("\"").trim()
+        if (unquotedUrl.startsWith("http://") || unquotedUrl.startsWith("https://")) {
+            return DevinAttachment(
+                id = "att_${System.currentTimeMillis()}",
+                name = fallbackName,
+                url = unquotedUrl,
+                contentType = null,
+                source = "user"
+            )
+        }
+        throw DevinApiException(500, "Unexpected upload response")
+    }
+
+    internal fun formatTextWithAttachments(
+        text: String,
+        attachmentUrls: List<String>,
+        version: ApiVersion,
+        defaultIfEmpty: String = "请查看附件"
+    ): String {
+        val cleanUrls = attachmentUrls.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        val baseText = text.trim().ifEmpty { if (cleanUrls.isNotEmpty()) defaultIfEmpty else "" }
+        if (cleanUrls.isEmpty() || version == ApiVersion.V3) {
+            return baseText
+        }
+        val attachmentLines = cleanUrls.joinToString("\n") { url -> "ATTACHMENT:\"$url\"" }
+        return if (baseText.isEmpty()) attachmentLines else "$baseText\n$attachmentLines"
+    }
+
     internal fun parsePlaybooksEnvelope(raw: String): List<DevinPlaybook> {
         val trimmed = raw.trim()
         if (trimmed.isEmpty()) return emptyList()
@@ -741,8 +849,8 @@ class DevinApiClient {
     private fun buildWatchOkHttpClient(): OkHttpClient {
         val builder = OkHttpClient.Builder()
             .connectTimeout(10, TimeUnit.SECONDS)
-            .readTimeout(20, TimeUnit.SECONDS)
-            .writeTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
+            .writeTimeout(45, TimeUnit.SECONDS)
             .connectionPool(ConnectionPool(3, 60, TimeUnit.SECONDS))
 
         if (Build.VERSION.SDK_INT in 16..22) {

@@ -111,6 +111,9 @@ fun DevinWatchApp(
                         onBack = { viewModel.navigateBack() },
                         onRefresh = { viewModel.openSessionDetail(screen.sessionId) },
                         onSendMessage = { msg -> viewModel.sendMessage(screen.sessionId, msg) },
+                        onPickReplyAttachment = { uri -> viewModel.uploadAttachmentForReply(uri) },
+                        onRemoveReplyAttachment = { id -> viewModel.removeReplyAttachment(id) },
+                        onShowToast = { msg -> viewModel.showToast(msg) },
                         onTerminate = { viewModel.terminateSession(screen.sessionId) },
                         onSleep = { viewModel.sleepSession(screen.sessionId) },
                         onArchive = { viewModel.archiveSession(screen.sessionId) },
@@ -122,6 +125,8 @@ fun DevinWatchApp(
                         onBack = { viewModel.navigateBack() },
                         onSaveCustomModel = { slug -> viewModel.saveCustomModel(slug) },
                         onRemoveCustomModel = { slug -> viewModel.removeCustomModel(slug) },
+                        onPickAttachmentUri = { uri -> viewModel.uploadAttachmentForNewTask(uri) },
+                        onRemoveAttachment = { id -> viewModel.removeNewTaskAttachment(id) },
                         onLaunch = { prompt, title, maxAcu, bypass, modelMode, customSlug, playbookId, repos ->
                             viewModel.createSession(
                                 prompt = prompt,

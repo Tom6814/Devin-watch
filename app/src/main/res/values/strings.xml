@@ -52,6 +52,10 @@
     <string name="detail_structured_output">结构化输出</string>
     <string name="detail_actions">控制</string>
     <string name="detail_actions_close">收起</string>
+    <string name="detail_open_browser">浏览器打开</string>
+    <string name="detail_upload_image">图片</string>
+    <string name="detail_upload_file">文件</string>
+    <string name="detail_uploading">上传中…</string>
     <string name="detail_copied">已复制</string>
 
     <!-- New Task -->

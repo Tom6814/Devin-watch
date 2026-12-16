@@ -1,10 +1,14 @@
 package com.example.ui
 
 import android.app.Application
+import android.net.Uri
+import android.provider.OpenableColumns
+import android.webkit.MimeTypeMap
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.DemoSessionProvider
 import com.example.data.model.ApiVersion
+import com.example.data.model.DevinAttachment
 import com.example.data.model.DevinConfig
 import com.example.data.model.DevinMessage
 import com.example.data.model.DevinModelMode
@@ -13,6 +17,7 @@ import com.example.data.model.DevinSession
 import com.example.data.model.SessionStatus
 import com.example.data.network.DevinApiClient
 import com.example.data.prefs.ConfigStore
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,6 +26,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
 
 sealed interface WatchScreen {
     data object Dashboard : WatchScreen
@@ -65,7 +72,10 @@ data class WatchUiState(
     val toastMessage: String? = null,
     val playbooks: List<DevinPlaybook> = emptyList(),
     val isLoadingPlaybooks: Boolean = false,
-    val isDetectingOrg: Boolean = false
+    val isDetectingOrg: Boolean = false,
+    val isUploadingAttachment: Boolean = false,
+    val pendingNewTaskAttachments: List<DevinAttachment> = emptyList(),
+    val pendingReplyAttachments: List<DevinAttachment> = emptyList()
 ) {
     val filteredSessions: List<DevinSession>
         get() = when (filter) {
@@ -115,6 +125,7 @@ class DevinWatchViewModel(application: Application) : AndroidViewModel(applicati
             it.copy(
                 currentScreen = WatchScreen.Dashboard,
                 selectedSession = null,
+                pendingReplyAttachments = emptyList(),
                 errorMessage = null
             )
         }
@@ -129,6 +140,10 @@ class DevinWatchViewModel(application: Application) : AndroidViewModel(applicati
 
     fun selectFilter(filter: SessionFilter) {
         _uiState.update { it.copy(filter = filter) }
+    }
+
+    fun showToast(message: String) {
+        _uiState.update { it.copy(toastMessage = message) }
     }
 
     fun clearToast() {
@@ -273,9 +288,11 @@ class DevinWatchViewModel(application: Application) : AndroidViewModel(applicati
         if (!cfg.isConfigured) return
         val cached = _uiState.value.sessions.find { it.id == sessionId }
         _uiState.update {
+            val switchedSession = it.selectedSession?.id != sessionId
             it.copy(
                 currentScreen = WatchScreen.SessionDetail(sessionId),
                 selectedSession = it.selectedSession?.takeIf { s -> s.id == sessionId } ?: cached,
+                pendingReplyAttachments = if (switchedSession) emptyList() else it.pendingReplyAttachments,
                 isLoadingDetail = !silent,
                 errorMessage = null
             )
@@ -304,16 +321,162 @@ class DevinWatchViewModel(application: Application) : AndroidViewModel(applicati
         }
     }
 
+    fun uploadAttachmentForNewTask(uri: Uri) {
+        uploadAttachment(uri = uri, forReply = false)
+    }
+
+    fun uploadAttachmentForReply(uri: Uri) {
+        uploadAttachment(uri = uri, forReply = true)
+    }
+
+    fun removeNewTaskAttachment(attachmentId: String) {
+        _uiState.update { state ->
+            state.copy(
+                pendingNewTaskAttachments = state.pendingNewTaskAttachments.filterNot { it.id == attachmentId }
+            )
+        }
+    }
+
+    fun removeReplyAttachment(attachmentId: String) {
+        _uiState.update { state ->
+            state.copy(
+                pendingReplyAttachments = state.pendingReplyAttachments.filterNot { it.id == attachmentId }
+            )
+        }
+    }
+
+    private fun uploadAttachment(uri: Uri, forReply: Boolean) {
+        if (_uiState.value.isUploadingAttachment) return
+        val state = _uiState.value
+        if (!state.isDemoMode && !state.config.isConfigured) {
+            _uiState.update { it.copy(errorMessage = "请先配置 API Key") }
+            return
+        }
+        viewModelScope.launch {
+            _uiState.update { it.copy(isUploadingAttachment = true, errorMessage = null) }
+            runCatching {
+                val (fileName, mimeType, bytes) = readUriAttachmentPayload(uri)
+                if (_uiState.value.isDemoMode) {
+                    DevinAttachment(
+                        id = "demo_att_${System.currentTimeMillis()}",
+                        name = fileName,
+                        url = "https://app.devin.ai/attachments/${Uri.encode(fileName)}",
+                        contentType = mimeType,
+                        source = "user"
+                    )
+                } else {
+                    apiClient.uploadAttachment(_uiState.value.config, fileName, mimeType, bytes)
+                }
+            }.onSuccess { uploaded ->
+                _uiState.update { s ->
+                    if (forReply) {
+                        s.copy(
+                            isUploadingAttachment = false,
+                            pendingReplyAttachments = s.pendingReplyAttachments + uploaded,
+                            toastMessage = "已上传: ${uploaded.name}"
+                        )
+                    } else {
+                        s.copy(
+                            isUploadingAttachment = false,
+                            pendingNewTaskAttachments = s.pendingNewTaskAttachments + uploaded,
+                            toastMessage = "已上传: ${uploaded.name}"
+                        )
+                    }
+                }
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(
+                        isUploadingAttachment = false,
+                        errorMessage = err.message ?: "附件上传失败"
+                    )
+                }
+            }
+        }
+    }
+
+    private suspend fun readUriAttachmentPayload(uri: Uri): Triple<String, String?, ByteArray> =
+        withContext(Dispatchers.IO) {
+            val resolver = getApplication<Application>().contentResolver
+            val mimeType = resolver.getType(uri)
+            var displayName: String? = null
+            var reportedSize = -1L
+
+            resolver.query(
+                uri,
+                arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE),
+                null,
+                null,
+                null
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val nameIdx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (nameIdx >= 0) displayName = cursor.getString(nameIdx)
+                    val sizeIdx = cursor.getColumnIndex(OpenableColumns.SIZE)
+                    if (sizeIdx >= 0 && !cursor.isNull(sizeIdx)) reportedSize = cursor.getLong(sizeIdx)
+                }
+            }
+
+            if (reportedSize > MAX_ATTACHMENT_BYTES) {
+                throw IllegalArgumentException("文件超过 20MB 限制，请在手表端选择较小文件")
+            }
+
+            var resolvedName = displayName?.trim()?.takeIf { it.isNotEmpty() }
+                ?: uri.lastPathSegment?.substringAfterLast('/')?.trim()?.takeIf { it.isNotEmpty() }
+                ?: "watch_file_${System.currentTimeMillis()}"
+
+            if (!resolvedName.contains('.') && !mimeType.isNullOrBlank()) {
+                val ext = MimeTypeMap.getSingleton().getExtensionFromMimeType(mimeType)
+                if (!ext.isNullOrBlank()) {
+                    resolvedName = "$resolvedName.$ext"
+                }
+            }
+
+            val out = ByteArrayOutputStream()
+            resolver.openInputStream(uri)?.use { input ->
+                val buffer = ByteArray(8192)
+                var total = 0L
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read <= 0) break
+                    total += read
+                    if (total > MAX_ATTACHMENT_BYTES) {
+                        throw IllegalArgumentException("文件超过 20MB 限制，请在手表端选择较小文件")
+                    }
+                    out.write(buffer, 0, read)
+                }
+            } ?: throw IllegalStateException("无法读取所选文件")
+
+            val bytes = out.toByteArray()
+            if (bytes.isEmpty()) {
+                throw IllegalStateException("所选文件为空")
+            }
+            Triple(resolvedName, mimeType, bytes)
+        }
+
     fun sendMessage(sessionId: String, text: String) {
         val trimmed = text.trim()
-        if (trimmed.isEmpty()) return
+        val attachments = _uiState.value.pendingReplyAttachments
+        if (trimmed.isEmpty() && attachments.isEmpty()) return
+        val attachmentUrls = attachments.map { it.url }
+
         if (_uiState.value.isDemoMode) {
             val now = System.currentTimeMillis()
-            val userMsg = DevinMessage("demo_u_$now", "user_message", trimmed, now, "刚刚")
+            val displayBody = buildString {
+                append(trimmed.ifEmpty { "请查看附件" })
+                if (attachments.isNotEmpty()) {
+                    append("\n")
+                    append(attachments.joinToString(" ") { "📎 ${it.name}" })
+                }
+            }
+            val userMsg = DevinMessage("demo_u_$now", "user_message", displayBody, now, "刚刚")
             val replyMsg = DevinMessage(
                 "demo_d_${now + 1}",
                 "devin_message",
-                "（模拟响应）已收到指令“$trimmed”，正在继续处理当前会话任务。",
+                if (attachments.isNotEmpty()) {
+                    "（模拟响应）已收到内容及 ${attachments.size} 个附件，正在分析处理。"
+                } else {
+                    "（模拟响应）已收到指令“$trimmed”，正在继续处理当前会话任务。"
+                },
                 now + 1,
                 "刚刚"
             )
@@ -324,6 +487,7 @@ class DevinWatchViewModel(application: Application) : AndroidViewModel(applicati
                             status = SessionStatus.WORKING,
                             rawStatus = "working",
                             displayUpdatedAt = "刚刚",
+                            attachments = s.attachments + attachments,
                             messages = s.messages + userMsg + replyMsg
                         )
                     } else s
@@ -331,6 +495,7 @@ class DevinWatchViewModel(application: Application) : AndroidViewModel(applicati
                 state.copy(
                     sessions = updatedSessions,
                     selectedSession = updatedSessions.find { it.id == sessionId },
+                    pendingReplyAttachments = emptyList(),
                     toastMessage = "已发送（模拟）"
                 )
             }
@@ -339,9 +504,15 @@ class DevinWatchViewModel(application: Application) : AndroidViewModel(applicati
         val cfg = _uiState.value.config
         viewModelScope.launch {
             _uiState.update { it.copy(isSendingMessage = true, errorMessage = null) }
-            runCatching { apiClient.sendMessage(cfg, sessionId, trimmed) }
+            runCatching { apiClient.sendMessage(cfg, sessionId, trimmed, attachmentUrls) }
                 .onSuccess {
-                    _uiState.update { it.copy(isSendingMessage = false, toastMessage = "已发送") }
+                    _uiState.update {
+                        it.copy(
+                            isSendingMessage = false,
+                            pendingReplyAttachments = emptyList(),
+                            toastMessage = "已发送"
+                        )
+                    }
                     openSessionDetail(sessionId, silent = true)
                 }
                 .onFailure { err ->
@@ -365,7 +536,10 @@ class DevinWatchViewModel(application: Application) : AndroidViewModel(applicati
         playbookId: String? = null,
         repos: List<String> = emptyList()
     ) {
-        if (prompt.isBlank()) return
+        val attachments = _uiState.value.pendingNewTaskAttachments
+        if (prompt.isBlank() && attachments.isEmpty()) return
+        val attachmentUrls = attachments.map { it.url }
+
         val resolvedModeLabel = if (modelMode == DevinModelMode.CUSTOM && customModelSlug.isNotBlank()) {
             customModelSlug.trim()
         } else {
@@ -385,9 +559,17 @@ class DevinWatchViewModel(application: Application) : AndroidViewModel(applicati
         if (_uiState.value.isDemoMode) {
             val now = System.currentTimeMillis()
             val newId = "devin-demo-${now % 100000}"
+            val initialBody = buildString {
+                append(prompt.trim().ifEmpty { "请查看附件" })
+                if (attachments.isNotEmpty()) {
+                    append("\n")
+                    append(attachments.joinToString(" ") { "📎 ${it.name}" })
+                }
+            }
             val newSession = DevinSession(
                 id = newId,
-                title = title?.takeIf { it.isNotBlank() } ?: prompt.trim().take(28),
+                title = title?.takeIf { it.isNotBlank() }
+                    ?: prompt.trim().take(28).ifEmpty { attachments.firstOrNull()?.name ?: "附件任务" },
                 status = SessionStatus.WORKING,
                 rawStatus = "working",
                 rawStatusDetail = "working",
@@ -396,12 +578,13 @@ class DevinWatchViewModel(application: Application) : AndroidViewModel(applicati
                 playbookId = playbookId,
                 displayUpdatedAt = "刚刚",
                 acusConsumed = 0.1,
+                attachments = attachments,
                 messages = listOf(
-                    DevinMessage("demo_init_$now", "initial_user_message", prompt.trim(), now, "刚刚"),
+                    DevinMessage("demo_init_$now", "initial_user_message", initialBody, now, "刚刚"),
                     DevinMessage(
                         "demo_ack_$now",
                         "devin",
-                        "（模拟 · $resolvedModeLabel）会话已初始化，正在分析代码仓库…",
+                        "（模拟 · $resolvedModeLabel）会话已初始化，正在分析任务与附件…",
                         now + 1,
                         "刚刚"
                     )
@@ -412,6 +595,7 @@ class DevinWatchViewModel(application: Application) : AndroidViewModel(applicati
                     sessions = listOf(newSession) + state.sessions,
                     selectedSession = newSession,
                     currentScreen = WatchScreen.SessionDetail(newId),
+                    pendingNewTaskAttachments = emptyList(),
                     toastMessage = "模拟任务已创建 ($resolvedShort)"
                 )
             }
@@ -430,10 +614,17 @@ class DevinWatchViewModel(application: Application) : AndroidViewModel(applicati
                     modelMode = modelMode,
                     customModelSlug = customModelSlug,
                     playbookId = playbookId,
-                    repos = repos
+                    repos = repos,
+                    attachmentUrls = attachmentUrls
                 )
             }.onSuccess { newId ->
-                _uiState.update { it.copy(isCreatingSession = false, toastMessage = "任务已启动") }
+                _uiState.update {
+                    it.copy(
+                        isCreatingSession = false,
+                        pendingNewTaskAttachments = emptyList(),
+                        toastMessage = "任务已启动"
+                    )
+                }
                 if (newId.isNotBlank()) {
                     openSessionDetail(newId)
                 } else {
@@ -704,5 +895,9 @@ class DevinWatchViewModel(application: Application) : AndroidViewModel(applicati
                 }
             }
         }
+    }
+
+    companion object {
+        private const val MAX_ATTACHMENT_BYTES = 20L * 1024L * 1024L
     }
 }
