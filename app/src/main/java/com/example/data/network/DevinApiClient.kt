@@ -29,9 +29,11 @@ import okhttp3.Response
 import okhttp3.TlsVersion
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.net.InetAddress
 import java.net.Socket
+import java.net.URI
 import java.net.URLEncoder
 import java.security.KeyStore
 import java.text.SimpleDateFormat
@@ -53,6 +55,17 @@ class DevinApiException(
     val code: Int,
     override val message: String
 ) : Exception(message)
+
+sealed interface AttachmentFetchResult {
+    data class TextPreview(
+        val title: String,
+        val content: String,
+        val contentType: String?,
+        val truncated: Boolean
+    ) : AttachmentFetchResult
+
+    data class OpenInBrowser(val reason: String? = null) : AttachmentFetchResult
+}
 
 class DevinApiClient {
 
@@ -238,6 +251,125 @@ class DevinApiClient {
                 .build()
         )
         parseUploadAttachmentResponse(body, safeName)
+    }
+
+    suspend fun fetchAttachmentPreview(
+        config: DevinConfig,
+        url: String,
+        fileNameHint: String? = null,
+        contentTypeHint: String? = null
+    ): AttachmentFetchResult = withContext(Dispatchers.IO) {
+        val cleanUrl = url.trim()
+        if (!cleanUrl.startsWith("http://", ignoreCase = true) &&
+            !cleanUrl.startsWith("https://", ignoreCase = true)
+        ) {
+            return@withContext AttachmentFetchResult.OpenInBrowser("Unsupported scheme")
+        }
+        val title = fileNameHint?.takeIf { it.isNotBlank() }
+            ?: cleanUrl.substringBefore('?').substringBefore('#').substringAfterLast('/').ifBlank { "file" }
+
+        if (isObviouslyNonTextFile(title, contentTypeHint) ||
+            isObviouslyNonTextFile(cleanUrl, contentTypeHint)
+        ) {
+            return@withContext AttachmentFetchResult.OpenInBrowser("Binary or media file")
+        }
+
+        val reqBuilder = Request.Builder().url(cleanUrl).get()
+        if (config.apiKey.isNotBlank() && shouldAttachAuthHeader(cleanUrl, config.normalizedBaseUrl())) {
+            reqBuilder.header("Authorization", "Bearer ${config.apiKey.trim()}")
+        }
+
+        executePreviewRequest(reqBuilder.build(), title, cleanUrl)
+    }
+
+    private suspend fun executePreviewRequest(
+        request: Request,
+        title: String,
+        url: String
+    ): AttachmentFetchResult = suspendCancellableCoroutine { cont ->
+        val call = client.newCall(request)
+        cont.invokeOnCancellation { call.cancel() }
+        call.enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) {
+                if (cont.isActive) {
+                    cont.resume(AttachmentFetchResult.OpenInBrowser(e.localizedMessage))
+                }
+            }
+
+            override fun onResponse(call: Call, response: Response) {
+                response.use { res ->
+                    if (!res.isSuccessful) {
+                        if (cont.isActive) {
+                            cont.resume(AttachmentFetchResult.OpenInBrowser("HTTP ${res.code}"))
+                        }
+                        return
+                    }
+                    val respContentType = res.header("Content-Type")
+                    if (isObviouslyNonTextFile(title, respContentType) ||
+                        isObviouslyNonTextFile(url, respContentType)
+                    ) {
+                        if (cont.isActive) {
+                            cont.resume(AttachmentFetchResult.OpenInBrowser("Binary content-type"))
+                        }
+                        return
+                    }
+                    val bodyStream = res.body?.byteStream()
+                    if (bodyStream == null) {
+                        if (cont.isActive) {
+                            cont.resume(AttachmentFetchResult.OpenInBrowser("Empty body"))
+                        }
+                        return
+                    }
+                    val out = ByteArrayOutputStream()
+                    val buffer = ByteArray(4096)
+                    var total = 0
+                    var truncated = false
+                    bodyStream.use { input ->
+                        while (true) {
+                            val read = input.read(buffer)
+                            if (read <= 0) break
+                            val remaining = MAX_TEXT_PREVIEW_BYTES - total
+                            if (remaining <= 0) {
+                                truncated = true
+                                break
+                            }
+                            val toWrite = minOf(read, remaining)
+                            out.write(buffer, 0, toWrite)
+                            total += toWrite
+                            if (read > remaining) {
+                                truncated = true
+                                break
+                            }
+                        }
+                    }
+                    val bytes = out.toByteArray()
+                    if (!isReadableTextBytes(bytes)) {
+                        if (cont.isActive) {
+                            cont.resume(AttachmentFetchResult.OpenInBrowser("Non-text content"))
+                        }
+                        return
+                    }
+                    val text = String(bytes, Charsets.UTF_8)
+                    val prefix = text.take(512)
+                    if (isHtmlWebPage(respContentType, prefix)) {
+                        if (cont.isActive) {
+                            cont.resume(AttachmentFetchResult.OpenInBrowser("Web page"))
+                        }
+                        return
+                    }
+                    if (cont.isActive) {
+                        cont.resume(
+                            AttachmentFetchResult.TextPreview(
+                                title = title,
+                                content = text,
+                                contentType = respContentType,
+                                truncated = truncated
+                            )
+                        )
+                    }
+                }
+            }
+        })
     }
 
     suspend fun createSession(
@@ -712,6 +844,98 @@ class DevinApiClient {
         return if (baseText.isEmpty()) attachmentLines else "$baseText\n$attachmentLines"
     }
 
+    internal fun shouldAttemptInAppTextPreview(
+        url: String,
+        fileNameHint: String? = null,
+        contentTypeHint: String? = null
+    ): Boolean {
+        val cleanUrl = url.trim()
+        if (!cleanUrl.startsWith("http://", ignoreCase = true) &&
+            !cleanUrl.startsWith("https://", ignoreCase = true)
+        ) {
+            return false
+        }
+        val candidate = fileNameHint?.takeIf { it.isNotBlank() } ?: cleanUrl
+        if (isObviouslyNonTextFile(candidate, contentTypeHint) ||
+            isObviouslyNonTextFile(cleanUrl, contentTypeHint)
+        ) {
+            return false
+        }
+        val ct = contentTypeHint?.lowercase().orEmpty()
+        if (ct.contains("text/html") || ct.contains("xhtml")) {
+            return false
+        }
+        if (isKnownTextFileName(candidate) || isKnownTextFileName(cleanUrl)) {
+            return true
+        }
+        if (ct.startsWith("text/") || ct.contains("json") || ct.contains("xml") || ct.contains("javascript")) {
+            return true
+        }
+        if (fileNameHint != null) {
+            return true
+        }
+        return cleanUrl.contains("/attachments/", ignoreCase = true)
+    }
+
+    internal fun isKnownTextFileName(nameOrUrl: String): Boolean {
+        val cleanPath = nameOrUrl.trim().substringBefore('?').substringBefore('#')
+        val lastSegment = cleanPath.substringAfterLast('/').lowercase()
+        if (lastSegment in KNOWN_TEXT_FILENAMES) return true
+        val ext = lastSegment.substringAfterLast('.', "")
+        return ext.isNotEmpty() && ext in KNOWN_TEXT_EXTENSIONS
+    }
+
+    internal fun isObviouslyNonTextFile(nameOrUrl: String, contentType: String?): Boolean {
+        val ct = contentType?.substringBefore(';')?.trim()?.lowercase().orEmpty()
+        if (ct.startsWith("image/") || ct.startsWith("video/") || ct.startsWith("audio/")) {
+            return true
+        }
+        if (ct == "application/pdf" || ct == "application/zip" ||
+            ct == "application/gzip" || ct == "application/x-tar" ||
+            ct == "application/vnd.android.package-archive"
+        ) {
+            return true
+        }
+        val cleanPath = nameOrUrl.trim().substringBefore('?').substringBefore('#')
+        val ext = cleanPath.substringAfterLast('/', "").substringAfterLast('.', "").lowercase()
+        return ext.isNotEmpty() && ext in KNOWN_BINARY_EXTENSIONS
+    }
+
+    internal fun isHtmlWebPage(contentType: String?, bodyPrefix: String): Boolean {
+        val ct = contentType?.lowercase().orEmpty()
+        if (ct.contains("text/html") || ct.contains("application/xhtml")) {
+            return true
+        }
+        val trimmedPrefix = bodyPrefix.trimStart().lowercase()
+        return trimmedPrefix.startsWith("<!doctype html") || trimmedPrefix.startsWith("<html")
+    }
+
+    internal fun isReadableTextBytes(bytes: ByteArray): Boolean {
+        if (bytes.isEmpty()) return true
+        val sampleLen = minOf(bytes.size, 4096)
+        var controlCount = 0
+        for (i in 0 until sampleLen) {
+            val b = bytes[i].toInt() and 0xFF
+            if (b == 0) return false
+            if (b < 0x09 || (b in 0x0E..0x1F && b != 0x1B)) {
+                controlCount++
+            }
+        }
+        return controlCount * 10 <= sampleLen
+    }
+
+    internal fun shouldAttachAuthHeader(targetUrl: String, baseUrl: String): Boolean {
+        return runCatching {
+            val targetHost = URI(targetUrl).host?.lowercase().orEmpty()
+            val baseHost = URI(baseUrl).host?.lowercase().orEmpty()
+            targetHost.isNotEmpty() && (
+                targetHost == baseHost ||
+                    targetHost == "api.devin.ai" ||
+                    targetHost.endsWith(".devin.ai")
+                )
+        }.getOrDefault(false)
+    }
+
     internal fun parsePlaybooksEnvelope(raw: String): List<DevinPlaybook> {
         val trimmed = raw.trim()
         if (trimmed.isEmpty()) return emptyList()
@@ -822,6 +1046,29 @@ class DevinApiClient {
     }
 
     companion object {
+        private const val MAX_TEXT_PREVIEW_BYTES = 262_144
+
+        private val KNOWN_TEXT_EXTENSIONS = setOf(
+            "txt", "md", "markdown", "log", "json", "jsonl", "yaml", "yml",
+            "xml", "csv", "tsv", "kt", "kts", "java", "py", "ts", "tsx",
+            "js", "jsx", "mjs", "cjs", "c", "cpp", "cc", "h", "hpp", "rs",
+            "go", "rb", "php", "sh", "bash", "zsh", "ps1", "sql", "toml",
+            "ini", "cfg", "conf", "env", "properties", "gradle", "diff",
+            "patch", "css", "scss", "less", "svg", "dockerfile", "makefile"
+        )
+
+        private val KNOWN_TEXT_FILENAMES = setOf(
+            "readme", "license", "changelog", "dockerfile", "makefile", ".gitignore", ".env", ".env.example"
+        )
+
+        private val KNOWN_BINARY_EXTENSIONS = setOf(
+            "png", "jpg", "jpeg", "gif", "webp", "bmp", "ico", "heic", "avif",
+            "pdf", "zip", "tar", "gz", "tgz", "7z", "rar", "bz2", "xz",
+            "apk", "aab", "jar", "so", "dex", "exe", "dll", "bin",
+            "mp4", "mov", "mkv", "webm", "avi", "mp3", "wav", "ogg", "m4a", "flac",
+            "woff", "woff2", "ttf", "otf", "doc", "docx", "xls", "xlsx", "ppt", "pptx"
+        )
+
         private val ISO_REGEX = Regex(
             """^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2}):(\d{2})(?:\.(\d+))?(Z|z|[+-]\d{2}:?\d{2})?$"""
         )

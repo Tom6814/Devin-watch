@@ -113,6 +113,10 @@ fun DevinWatchApp(
                         onSendMessage = { msg -> viewModel.sendMessage(screen.sessionId, msg) },
                         onPickReplyAttachment = { uri -> viewModel.uploadAttachmentForReply(uri) },
                         onRemoveReplyAttachment = { id -> viewModel.removeReplyAttachment(id) },
+                        onOpenLinkOrAttachment = { url, fileName, contentType, openBrowser ->
+                            viewModel.openLinkOrAttachment(url, fileName, contentType, openBrowser)
+                        },
+                        onDismissFilePreview = { viewModel.dismissFilePreview() },
                         onShowToast = { msg -> viewModel.showToast(msg) },
                         onTerminate = { viewModel.terminateSession(screen.sessionId) },
                         onSleep = { viewModel.sleepSession(screen.sessionId) },

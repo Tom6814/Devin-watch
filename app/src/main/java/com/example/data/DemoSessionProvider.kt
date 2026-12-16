@@ -158,4 +158,24 @@ object DemoSessionProvider {
             )
         )
     }
+
+    fun sampleAttachmentText(nameOrUrl: String): String {
+        val cleanName = nameOrUrl.substringBefore('?').substringAfterLast('/')
+        return """
+            # $cleanName
+
+            ## 诊断摘要
+            - 目标平台: Android 5.0+ (API 21+) 方形大圆角手表
+            - 修复项: TLS 1.2 SocketFactory 显式启用 + ISO-8601 微秒时间戳兼容
+
+            ## 变更清单
+            1. `DevinApiClient.kt`: 为 API 21-22 设备注入 `Tls12SocketFactory`
+            2. `parseIso8601()`: 替换 `java.time.Instant` 为 `GregorianCalendar` UTC 解析
+            3. `ExampleUnitTest.kt`: 补充时区偏移与微秒解析单元测试
+
+            ## 验证结果
+            - `./gradlew :app:testDebugUnitTest` : PASSED
+            - `./gradlew assembleDebug` : PASSED
+        """.trimIndent()
+    }
 }

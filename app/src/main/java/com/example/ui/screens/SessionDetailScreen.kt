@@ -24,6 +24,9 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -48,6 +51,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,9 +64,17 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.model.ApiVersion
 import com.example.data.model.DevinMessage
@@ -70,6 +82,7 @@ import com.example.data.model.DevinOption
 import com.example.data.model.DevinQuestionPrompt
 import com.example.data.model.QuestionOptionParser
 import com.example.data.model.SessionStatus
+import com.example.ui.FilePreviewState
 import com.example.ui.WatchUiState
 import com.example.ui.components.ModelPillBadge
 import com.example.ui.components.StatusBadge
@@ -114,6 +127,8 @@ fun SessionDetailScreen(
     onSendMessage: (String) -> Unit,
     onPickReplyAttachment: (Uri) -> Unit,
     onRemoveReplyAttachment: (String) -> Unit,
+    onOpenLinkOrAttachment: (url: String, fileNameHint: String?, contentTypeHint: String?, onOpenBrowser: (String) -> Unit) -> Unit,
+    onDismissFilePreview: () -> Unit,
     onShowToast: (String) -> Unit,
     onTerminate: () -> Unit,
     onSleep: () -> Unit,
@@ -127,6 +142,7 @@ fun SessionDetailScreen(
     val session = state.selectedSession
     var replyText by remember { mutableStateOf("") }
     var showActionsPanel by remember { mutableStateOf(false) }
+    var showAttachmentsStrip by remember { mutableStateOf(false) }
     var confirmTerminate by remember { mutableStateOf(false) }
     var showStructuredOutput by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
@@ -145,7 +161,12 @@ fun SessionDetailScreen(
 
     fun openInWatchBrowser(rawUrl: String) {
         val target = rawUrl.trim()
-        if (target.isEmpty()) return
+        if (!target.startsWith("http://", ignoreCase = true) &&
+            !target.startsWith("https://", ignoreCase = true)
+        ) {
+            onShowToast("仅支持打开网页链接")
+            return
+        }
         val intent = Intent(Intent.ACTION_VIEW, Uri.parse(target)).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
@@ -155,6 +176,11 @@ fun SessionDetailScreen(
             clipboard.setText(AnnotatedString(target))
             onShowToast("未检测到浏览器，已复制链接")
         }
+    }
+
+    fun openMessageUrl(url: String) {
+        val matchingAtt = session?.attachments?.firstOrNull { it.url == url }
+        onOpenLinkOrAttachment(url, matchingAtt?.name, matchingAtt?.contentType, ::openInWatchBrowser)
     }
 
     val messages = session?.messages.orEmpty()
@@ -176,10 +202,14 @@ fun SessionDetailScreen(
         }
     }
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(WatchBlack)
+    ) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
             .imePadding()
     ) {
         WatchTopBar(
@@ -242,6 +272,38 @@ fun SessionDetailScreen(
                         iconRes = R.drawable.ic_open_in_new,
                         onClick = { openInWatchBrowser(session.url) }
                     )
+                }
+
+                if (session.attachments.isNotEmpty()) {
+                    TonalPillButton(
+                        label = "📎 ${session.attachments.size}",
+                        containerColor = if (showAttachmentsStrip) CyanPulse else WatchSurfaceHigh,
+                        contentColor = if (showAttachmentsStrip) WatchBlack else CyanPulse,
+                        testTag = "telemetry_attachments_button",
+                        onClick = { showAttachmentsStrip = !showAttachmentsStrip }
+                    )
+                }
+            }
+
+            if (showAttachmentsStrip && session.attachments.isNotEmpty()) {
+                FlowRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    session.attachments.forEach { att ->
+                        TonalPillButton(
+                            label = "📎 ${att.name}",
+                            containerColor = WatchSurface,
+                            contentColor = CyanPulse,
+                            testTag = "quick_attachment_${att.id}",
+                            onClick = {
+                                onOpenLinkOrAttachment(att.url, att.name, att.contentType, ::openInWatchBrowser)
+                            }
+                        )
+                    }
                 }
             }
         }
@@ -354,13 +416,15 @@ fun SessionDetailScreen(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            session.attachments.take(4).forEach { att ->
+                            session.attachments.take(6).forEach { att ->
                                 TonalPillButton(
                                     label = "📎 ${att.name}",
                                     containerColor = WatchSurface,
                                     contentColor = CyanPulse,
                                     testTag = "attachment_${att.id}",
-                                    onClick = { openInWatchBrowser(att.url) }
+                                    onClick = {
+                                        onOpenLinkOrAttachment(att.url, att.name, att.contentType, ::openInWatchBrowser)
+                                    }
                                 )
                             }
                         }
@@ -459,7 +523,10 @@ fun SessionDetailScreen(
                         items = messages,
                         key = { it.id }
                     ) { msg ->
-                        ExpressiveMessageBubble(message = msg)
+                        ExpressiveMessageBubble(
+                            message = msg,
+                            onLinkClick = ::openMessageUrl
+                        )
                     }
 
                     if (questionPrompt != null && session?.status != SessionStatus.STOPPED) {
@@ -775,6 +842,133 @@ fun SessionDetailScreen(
             )
         }
     }
+
+    if (state.isLoadingFilePreview) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(WatchBlack.copy(alpha = 0.7f))
+                .clickable(enabled = false) {},
+            contentAlignment = Alignment.Center
+        ) {
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = WatchSurfaceHigh
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    CircularProgressIndicator(
+                        color = CyanPulse,
+                        strokeWidth = 2.dp,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = stringResource(R.string.detail_preview_loading),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = TextPrimary
+                    )
+                }
+            }
+        }
+    }
+
+    val preview = state.filePreview
+    if (preview != null) {
+        WatchFilePreviewOverlay(
+            preview = preview,
+            onBack = onDismissFilePreview,
+            onOpenInBrowser = { openInWatchBrowser(preview.url) }
+        )
+    }
+    }
+}
+
+@Composable
+private fun WatchFilePreviewOverlay(
+    preview: FilePreviewState,
+    onBack: () -> Unit,
+    onOpenInBrowser: () -> Unit
+) {
+    BackHandler(onBack = onBack)
+    var wrapLines by remember(preview.url) { mutableStateOf(true) }
+    val extBadge = preview.title.substringAfterLast('.', "").uppercase()
+        .takeIf { it.isNotBlank() && it != preview.title.uppercase() && it.length <= 6 }
+    val topBadge = when {
+        preview.truncated -> stringResource(R.string.detail_preview_truncated)
+        extBadge != null -> extBadge
+        else -> null
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(WatchBlack)
+            .testTag("file_preview_overlay")
+    ) {
+        WatchTopBar(
+            title = preview.title,
+            badge = topBadge
+        )
+
+        Surface(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 4.dp),
+            shape = RoundedCornerShape(22.dp),
+            color = WatchSurface,
+            border = BorderStroke(1.dp, CyanPulse.copy(alpha = 0.25f))
+        ) {
+            val vScroll = rememberScrollState()
+            val hScroll = rememberScrollState()
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(vScroll)
+                    .let { mod -> if (wrapLines) mod else mod.horizontalScroll(hScroll) }
+                    .padding(12.dp)
+            ) {
+                Text(
+                    text = preview.content,
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontFamily = FontFamily.Monospace,
+                        lineHeight = 16.sp
+                    ),
+                    color = TextPrimary,
+                    softWrap = wrapLines,
+                    modifier = Modifier.testTag("file_preview_content")
+                )
+            }
+        }
+
+        WatchBottomBar {
+            WatchBottomButton(
+                icon = Icons.AutoMirrored.Filled.ArrowBack,
+                contentDescription = stringResource(R.string.action_back),
+                onClick = onBack,
+                testTag = "close_file_preview_button",
+                modifier = Modifier.weight(0.85f)
+            )
+            WatchBottomButton(
+                label = stringResource(
+                    if (wrapLines) R.string.detail_preview_nowrap else R.string.detail_preview_wrap
+                ),
+                onClick = { wrapLines = !wrapLines },
+                testTag = "toggle_preview_wrap_button",
+                modifier = Modifier.weight(1.05f)
+            )
+            WatchBottomButton(
+                label = stringResource(R.string.detail_preview_browser),
+                onClick = onOpenInBrowser,
+                isPrimary = true,
+                testTag = "open_preview_browser_button",
+                modifier = Modifier.weight(1.1f)
+            )
+        }
+    }
 }
 
 @Composable
@@ -900,9 +1094,12 @@ private fun ExpressiveDecisionOptionsCard(
     }
 }
 
+private val MESSAGE_URL_REGEX = Regex("""https?://[^\s<>"'`\])\}，。；：！？、]+""")
+
 @Composable
 private fun ExpressiveMessageBubble(
-    message: DevinMessage
+    message: DevinMessage,
+    onLinkClick: (String) -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
     val align = if (message.isFromUser) Alignment.CenterEnd else Alignment.CenterStart
@@ -911,6 +1108,10 @@ private fun ExpressiveMessageBubble(
         RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 20.dp, bottomEnd = 6.dp)
     } else {
         RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 6.dp, bottomEnd = 20.dp)
+    }
+    val currentOnLinkClick by rememberUpdatedState(onLinkClick)
+    val annotatedBody = remember(message.text) {
+        buildMessageAnnotatedText(message.text) { url -> currentOnLinkClick(url) }
     }
 
     Box(
@@ -950,7 +1151,7 @@ private fun ExpressiveMessageBubble(
                     }
                 }
                 Text(
-                    text = message.text,
+                    text = annotatedBody,
                     style = MaterialTheme.typography.bodyMedium,
                     color = TextPrimary,
                     maxLines = if (expanded) Int.MAX_VALUE else 6,
@@ -958,6 +1159,44 @@ private fun ExpressiveMessageBubble(
                 )
             }
         }
+    }
+}
+
+private fun buildMessageAnnotatedText(
+    raw: String,
+    onLinkClick: (String) -> Unit
+): AnnotatedString = buildAnnotatedString {
+    var cursor = 0
+    for (match in MESSAGE_URL_REGEX.findAll(raw)) {
+        val start = match.range.first
+        if (start > cursor) {
+            append(raw.substring(cursor, start))
+        }
+        val cleanUrl = match.value.trimEnd('.', ',', ';', ':', '!', '?')
+        val trailingCount = match.value.length - cleanUrl.length
+        if (cleanUrl.isNotEmpty()) {
+            withLink(
+                LinkAnnotation.Clickable(
+                    tag = cleanUrl,
+                    styles = TextLinkStyles(
+                        style = SpanStyle(
+                            color = CyanPulse,
+                            textDecoration = TextDecoration.Underline
+                        )
+                    ),
+                    linkInteractionListener = { onLinkClick(cleanUrl) }
+                )
+            ) {
+                append(cleanUrl)
+            }
+        }
+        if (trailingCount > 0) {
+            append(match.value.takeLast(trailingCount))
+        }
+        cursor = match.range.last + 1
+    }
+    if (cursor < raw.length) {
+        append(raw.substring(cursor))
     }
 }
 

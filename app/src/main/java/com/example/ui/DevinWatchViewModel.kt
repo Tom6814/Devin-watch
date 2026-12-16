@@ -15,6 +15,7 @@ import com.example.data.model.DevinModelMode
 import com.example.data.model.DevinPlaybook
 import com.example.data.model.DevinSession
 import com.example.data.model.SessionStatus
+import com.example.data.network.AttachmentFetchResult
 import com.example.data.network.DevinApiClient
 import com.example.data.prefs.ConfigStore
 import kotlinx.coroutines.Dispatchers
@@ -55,6 +56,14 @@ sealed interface ConnectionTestState {
     data class Error(val message: String) : ConnectionTestState
 }
 
+data class FilePreviewState(
+    val title: String,
+    val url: String,
+    val content: String,
+    val contentType: String? = null,
+    val truncated: Boolean = false
+)
+
 data class WatchUiState(
     val currentScreen: WatchScreen = WatchScreen.Dashboard,
     val config: DevinConfig = DevinConfig(),
@@ -75,7 +84,9 @@ data class WatchUiState(
     val isDetectingOrg: Boolean = false,
     val isUploadingAttachment: Boolean = false,
     val pendingNewTaskAttachments: List<DevinAttachment> = emptyList(),
-    val pendingReplyAttachments: List<DevinAttachment> = emptyList()
+    val pendingReplyAttachments: List<DevinAttachment> = emptyList(),
+    val isLoadingFilePreview: Boolean = false,
+    val filePreview: FilePreviewState? = null
 ) {
     val filteredSessions: List<DevinSession>
         get() = when (filter) {
@@ -102,6 +113,7 @@ class DevinWatchViewModel(application: Application) : AndroidViewModel(applicati
     val uiState: StateFlow<WatchUiState> = _uiState.asStateFlow()
 
     private var pollingJob: Job? = null
+    private val uploadedPreviewCache = mutableMapOf<String, FilePreviewState>()
 
     init {
         if (_uiState.value.config.isConfigured) {
@@ -111,7 +123,14 @@ class DevinWatchViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     fun navigateTo(screen: WatchScreen) {
-        _uiState.update { it.copy(currentScreen = screen, errorMessage = null) }
+        _uiState.update {
+            it.copy(
+                currentScreen = screen,
+                filePreview = null,
+                isLoadingFilePreview = false,
+                errorMessage = null
+            )
+        }
         when (screen) {
             WatchScreen.Dashboard -> if (_uiState.value.config.isConfigured) refreshSessions(silent = true)
             is WatchScreen.SessionDetail -> openSessionDetail(screen.sessionId)
@@ -126,6 +145,8 @@ class DevinWatchViewModel(application: Application) : AndroidViewModel(applicati
                 currentScreen = WatchScreen.Dashboard,
                 selectedSession = null,
                 pendingReplyAttachments = emptyList(),
+                filePreview = null,
+                isLoadingFilePreview = false,
                 errorMessage = null
             )
         }
@@ -171,6 +192,8 @@ class DevinWatchViewModel(application: Application) : AndroidViewModel(applicati
                 sessions = emptyList(),
                 playbooks = emptyList(),
                 selectedSession = null,
+                filePreview = null,
+                isLoadingFilePreview = false,
                 currentScreen = WatchScreen.Dashboard,
                 errorMessage = null
             )
@@ -345,6 +368,81 @@ class DevinWatchViewModel(application: Application) : AndroidViewModel(applicati
         }
     }
 
+    fun openLinkOrAttachment(
+        url: String,
+        fileNameHint: String? = null,
+        contentTypeHint: String? = null,
+        onOpenBrowser: (String) -> Unit
+    ) {
+        val cleanUrl = url.trim()
+        if (cleanUrl.isEmpty()) return
+
+        uploadedPreviewCache[cleanUrl]?.let { cached ->
+            _uiState.update { it.copy(filePreview = cached, isLoadingFilePreview = false) }
+            return
+        }
+
+        if (!apiClient.shouldAttemptInAppTextPreview(cleanUrl, fileNameHint, contentTypeHint)) {
+            onOpenBrowser(cleanUrl)
+            return
+        }
+
+        val state = _uiState.value
+        if (state.isDemoMode) {
+            val title = fileNameHint?.takeIf { it.isNotBlank() }
+                ?: cleanUrl.substringBefore('?').substringAfterLast('/').ifBlank { "file.txt" }
+            if (apiClient.isKnownTextFileName(title) ||
+                contentTypeHint?.startsWith("text/", ignoreCase = true) == true
+            ) {
+                _uiState.update {
+                    it.copy(
+                        isLoadingFilePreview = false,
+                        filePreview = FilePreviewState(
+                            title = title,
+                            url = cleanUrl,
+                            content = DemoSessionProvider.sampleAttachmentText(title),
+                            contentType = contentTypeHint ?: "text/plain",
+                            truncated = false
+                        )
+                    )
+                }
+            } else {
+                onOpenBrowser(cleanUrl)
+            }
+            return
+        }
+
+        if (_uiState.value.isLoadingFilePreview) return
+        val cfg = _uiState.value.config
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoadingFilePreview = true) }
+            when (val result = apiClient.fetchAttachmentPreview(cfg, cleanUrl, fileNameHint, contentTypeHint)) {
+                is AttachmentFetchResult.TextPreview -> {
+                    _uiState.update {
+                        it.copy(
+                            isLoadingFilePreview = false,
+                            filePreview = FilePreviewState(
+                                title = result.title,
+                                url = cleanUrl,
+                                content = result.content,
+                                contentType = result.contentType,
+                                truncated = result.truncated
+                            )
+                        )
+                    }
+                }
+                is AttachmentFetchResult.OpenInBrowser -> {
+                    _uiState.update { it.copy(isLoadingFilePreview = false) }
+                    onOpenBrowser(cleanUrl)
+                }
+            }
+        }
+    }
+
+    fun dismissFilePreview() {
+        _uiState.update { it.copy(filePreview = null, isLoadingFilePreview = false) }
+    }
+
     private fun uploadAttachment(uri: Uri, forReply: Boolean) {
         if (_uiState.value.isUploadingAttachment) return
         val state = _uiState.value
@@ -356,7 +454,7 @@ class DevinWatchViewModel(application: Application) : AndroidViewModel(applicati
             _uiState.update { it.copy(isUploadingAttachment = true, errorMessage = null) }
             runCatching {
                 val (fileName, mimeType, bytes) = readUriAttachmentPayload(uri)
-                if (_uiState.value.isDemoMode) {
+                val attachment = if (_uiState.value.isDemoMode) {
                     DevinAttachment(
                         id = "demo_att_${System.currentTimeMillis()}",
                         name = fileName,
@@ -367,6 +465,23 @@ class DevinWatchViewModel(application: Application) : AndroidViewModel(applicati
                 } else {
                     apiClient.uploadAttachment(_uiState.value.config, fileName, mimeType, bytes)
                 }
+                if (apiClient.shouldAttemptInAppTextPreview(attachment.url, attachment.name, mimeType) &&
+                    apiClient.isReadableTextBytes(bytes)
+                ) {
+                    val truncated = bytes.size > 262_144
+                    val slice = if (truncated) bytes.copyOf(262_144) else bytes
+                    val text = String(slice, Charsets.UTF_8)
+                    if (!apiClient.isHtmlWebPage(mimeType, text.take(512))) {
+                        uploadedPreviewCache[attachment.url] = FilePreviewState(
+                            title = attachment.name,
+                            url = attachment.url,
+                            content = text,
+                            contentType = mimeType,
+                            truncated = truncated
+                        )
+                    }
+                }
+                attachment
             }.onSuccess { uploaded ->
                 _uiState.update { s ->
                     if (forReply) {

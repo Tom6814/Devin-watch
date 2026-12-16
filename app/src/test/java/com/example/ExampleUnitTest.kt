@@ -236,4 +236,64 @@ class ExampleUnitTest {
         )
         assertEquals("请看报错截图", v3Formatted)
     }
+
+    @Test
+    fun attachmentAndLinkRouting_separatesTextFilesFromWebLinksAndBinaries() {
+        val client = DevinApiClient()
+
+        // Text-readable files -> preview in-app
+        assertTrue(
+            client.shouldAttemptInAppTextPreview(
+                url = "https://app.devin.ai/sessions/abc/attachments/tls_fix_report.md",
+                fileNameHint = "tls_fix_report.md",
+                contentTypeHint = "text/markdown"
+            )
+        )
+        assertTrue(
+            client.shouldAttemptInAppTextPreview(
+                url = "https://cdn.example.com/logs/build.log?token=xyz"
+            )
+        )
+        assertTrue(
+            client.shouldAttemptInAppTextPreview(
+                url = "https://api.devin.ai/attachments/abc123"
+            )
+        )
+
+        // Web pages & binary files -> open directly in browser
+        assertFalse(
+            client.shouldAttemptInAppTextPreview(
+                url = "https://github.com/example/watch-client/pull/42"
+            )
+        )
+        assertFalse(
+            client.shouldAttemptInAppTextPreview(
+                url = "https://app.devin.ai/sessions/demo-a19f02"
+            )
+        )
+        assertFalse(
+            client.shouldAttemptInAppTextPreview(
+                url = "https://api.devin.ai/attachments/screenshot.png",
+                fileNameHint = "screenshot.png",
+                contentTypeHint = "image/png"
+            )
+        )
+        assertFalse(
+            client.shouldAttemptInAppTextPreview(
+                url = "https://example.com/docs/index.html",
+                contentTypeHint = "text/html"
+            )
+        )
+
+        // Binary vs text bytes & HTML payload detection
+        assertTrue(client.isReadableTextBytes("line1\nline2\t✅\n".toByteArray(Charsets.UTF_8)))
+        assertFalse(client.isReadableTextBytes(byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x00, 0x0D)))
+        assertTrue(client.isHtmlWebPage("text/html; charset=utf-8", "hello"))
+        assertTrue(client.isHtmlWebPage(null, "  <!DOCTYPE html><html><body>hi</body></html>"))
+        assertFalse(client.isHtmlWebPage("text/plain", "# Markdown Title\n- item"))
+
+        // Auth header scoping: only send Bearer token to Devin/configured host
+        assertTrue(client.shouldAttachAuthHeader("https://api.devin.ai/v3/attachments/1", "https://api.devin.ai"))
+        assertFalse(client.shouldAttachAuthHeader("https://s3.amazonaws.com/bucket/file.txt", "https://api.devin.ai"))
+    }
 }

@@ -57,6 +57,11 @@
     <string name="detail_upload_file">文件</string>
     <string name="detail_uploading">上传中…</string>
     <string name="detail_copied">已复制</string>
+    <string name="detail_preview_loading">读取文件中…</string>
+    <string name="detail_preview_truncated">已截断</string>
+    <string name="detail_preview_wrap">换行</string>
+    <string name="detail_preview_nowrap">横滑</string>
+    <string name="detail_preview_browser">浏览器</string>
 
     <!-- New Task -->
     <string name="new_task_title">指派任务</string>
