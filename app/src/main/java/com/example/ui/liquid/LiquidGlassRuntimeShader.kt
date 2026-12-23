@@ -41,6 +41,7 @@ uniform float saturation;
 uniform float gain;
 uniform vec3 light;
 uniform vec4 tint;
+uniform float rimMode;
 
 vec2 facing(vec2 at, float e) {
     return normalize(pow(at / max(at.x, at.y), vec2(e - 1.0)));
@@ -142,15 +143,23 @@ vec4 main(vec2 fragCoord) {
     shown = shown * (1.0 - tint.a) + vec4(tint.rgb * tint.a, tint.a);
 
     if (light.y > 0.0 && edge >= -7.0) {
-        float rimFacing = abs(outward.y);
-        if (rimFacing > 0.0) {
-            float inside = max(0.0, -edge);
-            float along = inside / 1.22;
+        float inside = max(0.0, -edge);
+        float lit = 0.0;
+        if (rimMode > 0.5) {
+            float rimFacing = abs(outward.y);
+            if (rimFacing > 0.0) {
+                float along = inside / 1.22;
+                float rimLine = along < 1.0 ? 1.0 - pow(along, 1.5) : 0.0;
+                float rimGlow = 0.31 * exp(-inside / 2.1) * (1.0 - inside / 7.0);
+                lit = light.y * pow(rimFacing, 3.0) * max(rimLine, rimGlow);
+            }
+        } else {
+            float rimFacing = min(1.0, abs(outward.x + outward.y));
+            float along = inside / (1.22 * sqrt(max(1.0, rimFacing)));
             float rimLine = along < 1.0 ? 1.0 - pow(along, 1.5) : 0.0;
-            float rimGlow = 0.31 * exp(-inside / 2.1) * (1.0 - inside / 7.0);
-            float lit = light.y * pow(rimFacing, 3.0) * max(rimLine, rimGlow);
-            shown = shown * (1.0 - lit) + vec4(lit);
+            lit = light.y * pow(rimFacing, 1.5) * rimLine;
         }
+        if (lit > 0.0) shown = shown * (1.0 - lit) + vec4(lit);
     }
     return shown * clamp(0.5 - edge, 0.0, 1.0);
 }
@@ -219,6 +228,7 @@ internal class RuntimeLiquidGlassInput(source: Bitmap) {
         shader.setFloatUniform("gain", request.gain)
         shader.setFloatUniform("light", 1.5f, request.rim, maxOf(1.5f, 0.07f * shortest))
         shader.setFloatUniform("tint", request.tintRed, request.tintGreen, request.tintBlue, request.tintAlpha)
+        shader.setFloatUniform("rimMode", if (request.rimAlong) 1f else 0f)
     }
 
     fun close() {

@@ -29,8 +29,8 @@ fun LiquidGlassBottomBar(
             .padding(start = 18.dp, end = 18.dp, top = 4.dp, bottom = effectiveBottomPadding),
         variant = LiquidGlassVariant.Control,
         darkTheme = true,
-        cornerRadius = 30.dp,
-        cornerExponent = 4f,
+        cornerRadius = 999.dp,
+        cornerExponent = 2f,
         contentAlignment = Alignment.Center
     ) {
         Row(

@@ -40,6 +40,7 @@ internal data class LiquidGlassRenderRequest(
     val tintGreen: Float,
     val tintBlue: Float,
     val tintAlpha: Float,
+    val rimAlong: Boolean = true,
     val pixelScale: Float = 1f
 )
 
@@ -329,15 +330,26 @@ internal object LiquidGlassRenderer {
                 var outAlpha = alpha * (1f - request.tintAlpha) + request.tintAlpha
 
                 if (request.rim > 0f && edge >= -7f * request.pixelScale) {
-                    val facing = abs(outY)
-                    if (facing > 0f) {
-                        val inside = max(0f, -edge)
-                        val along = inside / (1.22f * request.pixelScale)
+                    val inside = max(0f, -edge)
+                    val lit = if (request.rimAlong) {
+                        val facing = abs(outY)
+                        if (facing <= 0f) {
+                            0f
+                        } else {
+                            val along = inside / (1.22f * request.pixelScale)
+                            val line = if (along < 1f) 1f - along.pow(1.5f) else 0f
+                            val glowWidth = 2.1f * request.pixelScale
+                            val glowReach = 7f * request.pixelScale
+                            val glow = 0.31f * kotlin.math.exp(-inside / glowWidth) * (1f - inside / glowReach)
+                            request.rim * facing.pow(3f) * max(line, glow)
+                        }
+                    } else {
+                        val facing = min(1f, abs(outX + outY))
+                        val along = inside / (1.22f * request.pixelScale * sqrt(max(1f, facing)))
                         val line = if (along < 1f) 1f - along.pow(1.5f) else 0f
-                        val glowWidth = 2.1f * request.pixelScale
-                        val glowReach = 7f * request.pixelScale
-                        val glow = 0.31f * kotlin.math.exp(-inside / glowWidth) * (1f - inside / glowReach)
-                        val lit = request.rim * facing.pow(3f) * max(line, glow)
+                        request.rim * facing.pow(1.5f) * line
+                    }
+                    if (lit > 0f) {
                         red = red * (1f - lit) + lit
                         green = green * (1f - lit) + lit
                         blue = blue * (1f - lit) + lit

@@ -238,7 +238,7 @@ fun LiquidGlass(
     modifier: Modifier = Modifier,
     variant: LiquidGlassVariant = LiquidGlassVariant.Control,
     cornerRadius: Dp = 28.dp,
-    cornerExponent: Float = 4f,
+    cornerExponent: Float = 2f,
     tint: Color? = null,
     tuning: LiquidGlassTuning = LiquidGlassTuning(),
     darkTheme: Boolean = isSystemInDarkTheme(),
@@ -324,8 +324,8 @@ fun LiquidGlass(
             targetTranslationY = ny * 8f * unit * rubber
         }
     }
-    val pressSpring = spring<Float>(dampingRatio = 0.55f, stiffness = 515f)
-    val releaseSpring = spring<Float>(dampingRatio = 0.38f, stiffness = 250f)
+    val pressSpring = spring<Float>(dampingRatio = 0.602f, stiffness = 515f)
+    val releaseSpring = spring<Float>(dampingRatio = 0.373f, stiffness = 250f)
     val motionSpec = if (pressed) pressSpring else releaseSpring
     val scaleX by animateFloatAsState(targetScaleX, animationSpec = motionSpec, label = "liquid_glass_press_scale_x")
     val scaleY by animateFloatAsState(targetScaleY, animationSpec = motionSpec, label = "liquid_glass_press_scale_y")
@@ -382,7 +382,7 @@ fun LiquidGlass(
         val request = LiquidGlassRenderRequest(
             width = max(1, (sizePixels.width * renderScale).roundToInt()),
             height = max(1, (sizePixels.height * renderScale).roundToInt()),
-            radius = pixels.radius * renderScale,
+            radius = min(pixels.radius, min(sizePixels.width, sizePixels.height) / 2f) * renderScale,
             exponent = pixels.exponent,
             originX = origin.x * renderScale,
             originY = origin.y * renderScale,
@@ -401,6 +401,7 @@ fun LiquidGlass(
             tintGreen = pixels.tintGreen,
             tintBlue = pixels.tintBlue,
             tintAlpha = pixels.tintAlpha,
+            rimAlong = variant == LiquidGlassVariant.Control,
             pixelScale = renderScale
         )
         val next = withContext(Dispatchers.Default) {
@@ -410,7 +411,11 @@ fun LiquidGlass(
     }
 
     val shape = remember(cornerRadius, cornerExponent) { SuperellipseShape(cornerRadius, cornerExponent) }
-    val edgeColor = if (darkTheme) Color(1f, 1f, 1f, 0.08f) else Color(0f, 0f, 0f, 0.08f)
+    val edgeColor = when {
+        variant == LiquidGlassVariant.Control -> Color(0f, 0f, 0f, 0.2f)
+        darkTheme -> Color(1f, 1f, 1f, 0.08f)
+        else -> Color(0f, 0f, 0f, 0.08f)
+    }
 
     Box(
         modifier = modifier
@@ -457,7 +462,7 @@ fun LiquidGlass(
                     LiquidGlassRenderRequest(
                         width = size.width.toInt(),
                         height = size.height.toInt(),
-                        radius = pixels.radius,
+                        radius = min(pixels.radius, min(sizePixels.width, sizePixels.height) / 2f),
                         exponent = pixels.exponent,
                         originX = origin.x,
                         originY = origin.y,
@@ -475,7 +480,8 @@ fun LiquidGlass(
                         tintRed = pixels.tintRed,
                         tintGreen = pixels.tintGreen,
                         tintBlue = pixels.tintBlue,
-                        tintAlpha = pixels.tintAlpha
+                        tintAlpha = pixels.tintAlpha,
+                        rimAlong = variant == LiquidGlassVariant.Control
                     )
                 )
                 drawRect(brush = gpu.brush)
@@ -525,7 +531,7 @@ fun LiquidGlassSurface(
     enabled: Boolean = true,
     variant: LiquidGlassVariant = LiquidGlassVariant.Control,
     cornerRadius: Dp = 28.dp,
-    cornerExponent: Float = 4f,
+    cornerExponent: Float = 2f,
     tint: Color? = null,
     tuning: LiquidGlassTuning = LiquidGlassTuning(),
     darkTheme: Boolean = isSystemInDarkTheme(),
