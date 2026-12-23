@@ -34,6 +34,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -44,11 +45,14 @@ import com.example.data.model.DevinModelMode
 import com.example.ui.SessionFilter
 import com.example.ui.WatchUiState
 import com.example.ui.components.ExpressiveSegmentedChip
-import com.example.ui.components.WatchBottomBar
-import com.example.ui.components.WatchBottomButton
 import com.example.ui.components.WatchErrorBanner
 import com.example.ui.components.WatchSessionCard
 import com.example.ui.components.WatchTopBar
+import com.example.ui.liquid.LiquidGlassBottomBar
+import com.example.ui.liquid.LiquidGlassBottomButton
+import com.example.ui.liquid.liquidGlassBackdrop
+import com.example.ui.liquid.liquidGlassScene
+import com.example.ui.liquid.rememberLiquidGlassController
 import com.example.ui.theme.AmberContainer
 import com.example.ui.theme.AmberOnContainer
 import com.example.ui.theme.CyanMuted
@@ -72,6 +76,7 @@ fun DashboardScreen(
     onExitDemo: () -> Unit
 ) {
     val isReady = state.config.isConfigured || state.isDemoMode
+    val liquidGlassController = rememberLiquidGlassController()
     val activeModelLabel = if (
         state.config.defaultModel == DevinModelMode.CUSTOM &&
         state.config.customModelSlug.isNotBlank()
@@ -84,7 +89,7 @@ fun DashboardScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(WatchBlack)
+            .liquidGlassScene()
     ) {
         WatchTopBar(
             title = stringResource(R.string.brand_title),
@@ -99,29 +104,44 @@ fun DashboardScreen(
         )
 
         if (!isReady) {
-            UnconfiguredExpressiveCard(
+            Box(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 10.dp)
-            )
-            WatchBottomBar {
-                WatchBottomButton(
-                    icon = Icons.Filled.PlayArrow,
-                    label = stringResource(R.string.action_demo_short),
-                    contentDescription = stringResource(R.string.action_demo_preview),
-                    onClick = onEnterDemo,
-                    testTag = "demo_preview_button",
-                    modifier = Modifier.weight(1f)
-                )
-                WatchBottomButton(
-                    icon = Icons.Filled.Settings,
-                    label = stringResource(R.string.action_setup_now),
-                    onClick = onOpenSettings,
-                    testTag = "setup_now_button",
-                    isPrimary = true,
-                    modifier = Modifier.weight(1.25f)
-                )
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .liquidGlassScene()
+                        .liquidGlassBackdrop(liquidGlassController)
+                ) {
+                    UnconfiguredExpressiveCard(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 14.dp, vertical = 10.dp)
+                    )
+                }
+                LiquidGlassBottomBar(
+                    controller = liquidGlassController,
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                ) {
+                    LiquidGlassBottomButton(
+                        icon = Icons.Filled.PlayArrow,
+                        label = stringResource(R.string.action_demo_short),
+                        contentDescription = stringResource(R.string.action_demo_preview),
+                        onClick = onEnterDemo,
+                        testTag = "demo_preview_button",
+                        modifier = Modifier.weight(1f)
+                    )
+                    LiquidGlassBottomButton(
+                        icon = Icons.Filled.Settings,
+                        label = stringResource(R.string.action_setup_now),
+                        onClick = onOpenSettings,
+                        testTag = "setup_now_button",
+                        isPrimary = true,
+                        modifier = Modifier.weight(1.25f)
+                    )
+                }
             }
             return@Column
         }
@@ -232,8 +252,10 @@ fun DashboardScreen(
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxSize()
+                        .liquidGlassScene()
+                        .liquidGlassBackdrop(liquidGlassController)
                         .testTag("session_list"),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                    contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 96.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     items(
@@ -247,33 +269,34 @@ fun DashboardScreen(
                     }
                 }
             }
-        }
-
-        // Enlarged Bottom Action Bar
-        WatchBottomBar {
-            WatchBottomButton(
-                icon = Icons.Filled.Refresh,
-                contentDescription = stringResource(R.string.action_refresh),
-                onClick = onRefresh,
-                isLoading = state.isLoadingSessions,
-                testTag = "bottom_refresh_button",
-                modifier = Modifier.weight(0.75f)
-            )
-            WatchBottomButton(
-                icon = Icons.Filled.Add,
-                label = stringResource(R.string.action_new_task),
-                onClick = onOpenNewTask,
-                isPrimary = true,
-                testTag = "new_task_tile",
-                modifier = Modifier.weight(1.45f)
-            )
-            WatchBottomButton(
-                icon = Icons.Filled.Settings,
-                contentDescription = stringResource(R.string.action_settings),
-                onClick = onOpenSettings,
-                testTag = "bottom_settings_button",
-                modifier = Modifier.weight(0.75f)
-            )
+            LiquidGlassBottomBar(
+                controller = liquidGlassController,
+                modifier = Modifier.align(Alignment.BottomCenter)
+            ) {
+                LiquidGlassBottomButton(
+                    icon = Icons.Filled.Refresh,
+                    contentDescription = stringResource(R.string.action_refresh),
+                    onClick = onRefresh,
+                    isLoading = state.isLoadingSessions,
+                    testTag = "bottom_refresh_button",
+                    modifier = Modifier.weight(0.75f)
+                )
+                LiquidGlassBottomButton(
+                    icon = Icons.Filled.Add,
+                    label = stringResource(R.string.action_new_task),
+                    onClick = onOpenNewTask,
+                    isPrimary = true,
+                    testTag = "new_task_tile",
+                    modifier = Modifier.weight(1.45f)
+                )
+                LiquidGlassBottomButton(
+                    icon = Icons.Filled.Settings,
+                    contentDescription = stringResource(R.string.action_settings),
+                    onClick = onOpenSettings,
+                    testTag = "bottom_settings_button",
+                    modifier = Modifier.weight(0.75f)
+                )
+            }
         }
     }
 }
@@ -327,6 +350,7 @@ private fun ExpressiveTopFilterBar(
 private fun UnconfiguredExpressiveCard(
     modifier: Modifier = Modifier
 ) {
+    val compactHeight = LocalConfiguration.current.screenHeightDp < 450
     Box(
         modifier = modifier,
         contentAlignment = Alignment.Center
@@ -351,13 +375,13 @@ private fun UnconfiguredExpressiveCard(
                             )
                         )
                     }
-                    .padding(18.dp),
+                    .padding(if (compactHeight) 12.dp else 18.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(if (compactHeight) 7.dp else 12.dp)
             ) {
                 Box(
                     modifier = Modifier
-                        .size(54.dp)
+                        .size(if (compactHeight) 42.dp else 54.dp)
                         .background(CyanMuted, RoundedCornerShape(18.dp)),
                     contentAlignment = Alignment.Center
                 ) {
@@ -370,13 +394,13 @@ private fun UnconfiguredExpressiveCard(
                 }
                 Text(
                     text = stringResource(R.string.setup_title),
-                    style = MaterialTheme.typography.titleLarge,
+                    style = if (compactHeight) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     color = TextPrimary
                 )
                 Text(
                     text = stringResource(R.string.setup_subtitle),
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = if (compactHeight) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium,
                     color = TextSecondary,
                     textAlign = TextAlign.Center
                 )

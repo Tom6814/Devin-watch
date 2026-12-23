@@ -62,11 +62,14 @@ import com.example.data.model.ApiVersion
 import com.example.data.model.DevinModelMode
 import com.example.ui.WatchUiState
 import com.example.ui.components.ExpressiveSegmentedChip
-import com.example.ui.components.WatchBottomBar
-import com.example.ui.components.WatchBottomButton
 import com.example.ui.components.WatchErrorBanner
 import com.example.ui.components.WatchTopBar
 import com.example.ui.components.accentColor
+import com.example.ui.liquid.LiquidGlassBottomBar
+import com.example.ui.liquid.LiquidGlassBottomButton
+import com.example.ui.liquid.liquidGlassBackdrop
+import com.example.ui.liquid.liquidGlassScene
+import com.example.ui.liquid.rememberLiquidGlassController
 import com.example.ui.components.containerColor
 import com.example.ui.theme.CyanPulse
 import com.example.ui.theme.ExpressiveMotion
@@ -110,6 +113,7 @@ fun NewTaskScreen(
 ) {
     BackHandler(onBack = onBack)
 
+    val liquidGlassController = rememberLiquidGlassController()
     val pickImageLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
@@ -145,7 +149,7 @@ fun NewTaskScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(WatchBlack)
+            .liquidGlassScene()
             .imePadding()
     ) {
         WatchTopBar(
@@ -153,13 +157,20 @@ fun NewTaskScreen(
             badge = activeModelBadge
         )
 
-        Column(
+        Box(
             modifier = Modifier
                 .weight(1f)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 10.dp, vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .fillMaxWidth()
         ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .liquidGlassScene()
+                    .liquidGlassBackdrop(liquidGlassController)
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 96.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
             // Expressive Model Selector Strip (including Preview modes)
             Text(
                 text = stringResource(R.string.new_task_model),
@@ -513,7 +524,9 @@ fun NewTaskScreen(
                 color = WatchSurface,
                 border = if (prompt.isNotBlank()) {
                     BorderStroke(1.5.dp, CyanPulse.copy(alpha = 0.6f))
-                } else null
+                } else {
+                    BorderStroke(0.8.dp, TextPrimary.copy(alpha = 0.08f))
+                }
             ) {
                 Box(
                     modifier = Modifier
@@ -809,45 +822,49 @@ fun NewTaskScreen(
             }
         }
 
-        WatchBottomBar {
-            WatchBottomButton(
-                icon = Icons.AutoMirrored.Filled.ArrowBack,
-                contentDescription = stringResource(R.string.action_back),
-                onClick = onBack,
-                testTag = "bottom_back_button",
-                modifier = Modifier.weight(0.65f)
-            )
-            WatchBottomButton(
-                icon = Icons.Filled.PlayArrow,
-                label = if (state.isCreatingSession) {
-                    stringResource(R.string.new_task_launching)
-                } else {
-                    "${stringResource(R.string.new_task_launch)} · $activeModelBadge"
-                },
-                onClick = {
-                    val parsedRepos = reposInput
-                        .split(',', ' ', '\n')
-                        .map { it.trim() }
-                        .filter { it.isNotEmpty() }
-                    onLaunch(
-                        prompt,
-                        title.takeIf { it.isNotBlank() },
-                        selectedAcu,
-                        bypassApproval,
-                        selectedModel,
-                        customModelSlug,
-                        selectedPlaybookId,
-                        parsedRepos
-                    )
-                },
-                enabled = (prompt.isNotBlank() || state.pendingNewTaskAttachments.isNotEmpty()) &&
-                    !state.isCreatingSession &&
-                    !state.isUploadingAttachment,
-                isLoading = state.isCreatingSession,
-                isPrimary = true,
-                testTag = "launch_session_button",
-                modifier = Modifier.weight(1.65f)
-            )
+            LiquidGlassBottomBar(
+                controller = liquidGlassController,
+                modifier = Modifier.align(Alignment.BottomCenter)
+            ) {
+                LiquidGlassBottomButton(
+                    icon = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = stringResource(R.string.action_back),
+                    onClick = onBack,
+                    testTag = "bottom_back_button",
+                    modifier = Modifier.weight(0.65f)
+                )
+                LiquidGlassBottomButton(
+                    icon = Icons.Filled.PlayArrow,
+                    label = if (state.isCreatingSession) {
+                        stringResource(R.string.new_task_launching)
+                    } else {
+                        "${stringResource(R.string.new_task_launch)} · $activeModelBadge"
+                    },
+                    onClick = {
+                        val parsedRepos = reposInput
+                            .split(',', ' ', '\n')
+                            .map { it.trim() }
+                            .filter { it.isNotEmpty() }
+                        onLaunch(
+                            prompt,
+                            title.takeIf { it.isNotBlank() },
+                            selectedAcu,
+                            bypassApproval,
+                            selectedModel,
+                            customModelSlug,
+                            selectedPlaybookId,
+                            parsedRepos
+                        )
+                    },
+                    enabled = (prompt.isNotBlank() || state.pendingNewTaskAttachments.isNotEmpty()) &&
+                        !state.isCreatingSession &&
+                        !state.isUploadingAttachment,
+                    isLoading = state.isCreatingSession,
+                    isPrimary = true,
+                    testTag = "launch_session_button",
+                    modifier = Modifier.weight(1.65f)
+                )
+            }
         }
     }
 }

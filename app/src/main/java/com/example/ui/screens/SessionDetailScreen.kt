@@ -86,10 +86,13 @@ import com.example.ui.FilePreviewState
 import com.example.ui.WatchUiState
 import com.example.ui.components.ModelPillBadge
 import com.example.ui.components.StatusBadge
-import com.example.ui.components.WatchBottomBar
-import com.example.ui.components.WatchBottomButton
 import com.example.ui.components.WatchErrorBanner
 import com.example.ui.components.WatchTopBar
+import com.example.ui.liquid.LiquidGlassBottomBar
+import com.example.ui.liquid.LiquidGlassBottomButton
+import com.example.ui.liquid.liquidGlassBackdrop
+import com.example.ui.liquid.liquidGlassScene
+import com.example.ui.liquid.rememberLiquidGlassController
 import com.example.ui.theme.AmberContainer
 import com.example.ui.theme.AmberOnContainer
 import com.example.ui.theme.AmberSignal
@@ -137,6 +140,7 @@ fun SessionDetailScreen(
 ) {
     BackHandler(onBack = onBack)
 
+    val liquidGlassController = rememberLiquidGlassController()
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     val session = state.selectedSession
@@ -199,13 +203,14 @@ fun SessionDetailScreen(
     LaunchedEffect(totalScrollItems) {
         if (totalScrollItems > 0) {
             listState.animateScrollToItem(totalScrollItems - 1)
+            listState.scroll { scrollBy(1000f) }
         }
     }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(WatchBlack)
+            .liquidGlassScene()
     ) {
     Column(
         modifier = Modifier
@@ -510,12 +515,14 @@ fun SessionDetailScreen(
                     state = listState,
                     modifier = Modifier
                         .fillMaxSize()
+                        .liquidGlassScene()
+                        .liquidGlassBackdrop(liquidGlassController)
                         .testTag("message_list"),
                     contentPadding = PaddingValues(
                         start = 8.dp,
                         end = 8.dp,
                         top = 6.dp,
-                        bottom = 8.dp
+                        bottom = 88.dp
                     ),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
@@ -583,6 +590,39 @@ fun SessionDetailScreen(
                         }
                     }
                 }
+            }
+
+            LiquidGlassBottomBar(
+                controller = liquidGlassController,
+                modifier = Modifier.align(Alignment.BottomCenter),
+                bottomPadding = 4.dp
+            ) {
+                LiquidGlassBottomButton(
+                    icon = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = stringResource(R.string.action_back),
+                    onClick = onBack,
+                    testTag = "bottom_back_button",
+                    modifier = Modifier.weight(0.95f)
+                )
+                LiquidGlassBottomButton(
+                    icon = Icons.Filled.Refresh,
+                    contentDescription = stringResource(R.string.action_refresh),
+                    onClick = onRefresh,
+                    isLoading = state.isLoadingDetail,
+                    testTag = "bottom_refresh_button",
+                    modifier = Modifier.weight(0.95f)
+                )
+                LiquidGlassBottomButton(
+                    icon = if (showActionsPanel) Icons.Filled.Close else Icons.Filled.MoreVert,
+                    label = stringResource(if (showActionsPanel) R.string.detail_actions_close else R.string.detail_actions),
+                    onClick = {
+                        showActionsPanel = !showActionsPanel
+                        confirmTerminate = false
+                    },
+                    isPrimary = showActionsPanel,
+                    testTag = "detail_more_button",
+                    modifier = Modifier.weight(1.25f)
+                )
             }
         }
 
@@ -740,7 +780,9 @@ fun SessionDetailScreen(
                         color = WatchSurface,
                         border = if (selectedOptionKey != null) {
                             BorderStroke(1.2.dp, AmberSignal.copy(alpha = 0.7f))
-                        } else null
+                        } else {
+                            BorderStroke(0.8.dp, Color.White.copy(alpha = 0.08f))
+                        }
                     ) {
                         Box(
                             modifier = Modifier
@@ -812,35 +854,6 @@ fun SessionDetailScreen(
             }
         }
 
-        // Enlarged Bottom Navigation & Control Bar
-        WatchBottomBar {
-            WatchBottomButton(
-                icon = Icons.AutoMirrored.Filled.ArrowBack,
-                contentDescription = stringResource(R.string.action_back),
-                onClick = onBack,
-                testTag = "bottom_back_button",
-                modifier = Modifier.weight(0.95f)
-            )
-            WatchBottomButton(
-                icon = Icons.Filled.Refresh,
-                contentDescription = stringResource(R.string.action_refresh),
-                onClick = onRefresh,
-                isLoading = state.isLoadingDetail,
-                testTag = "bottom_refresh_button",
-                modifier = Modifier.weight(0.95f)
-            )
-            WatchBottomButton(
-                icon = if (showActionsPanel) Icons.Filled.Close else Icons.Filled.MoreVert,
-                label = stringResource(if (showActionsPanel) R.string.detail_actions_close else R.string.detail_actions),
-                onClick = {
-                    showActionsPanel = !showActionsPanel
-                    confirmTerminate = false
-                },
-                isPrimary = showActionsPanel,
-                testTag = "detail_more_button",
-                modifier = Modifier.weight(1.25f)
-            )
-        }
     }
 
     if (state.isLoadingFilePreview) {
@@ -893,6 +906,7 @@ private fun WatchFilePreviewOverlay(
     onOpenInBrowser: () -> Unit
 ) {
     BackHandler(onBack = onBack)
+    val liquidGlassController = rememberLiquidGlassController()
     var wrapLines by remember(preview.url) { mutableStateOf(true) }
     val extBadge = preview.title.substringAfterLast('.', "").uppercase()
         .takeIf { it.isNotBlank() && it != preview.title.uppercase() && it.length <= 6 }
@@ -905,7 +919,7 @@ private fun WatchFilePreviewOverlay(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(WatchBlack)
+            .liquidGlassScene()
             .testTag("file_preview_overlay")
     ) {
         WatchTopBar(
@@ -913,60 +927,70 @@ private fun WatchFilePreviewOverlay(
             badge = topBadge
         )
 
-        Surface(
+        Box(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 4.dp),
-            shape = RoundedCornerShape(22.dp),
-            color = WatchSurface,
-            border = BorderStroke(1.dp, CyanPulse.copy(alpha = 0.25f))
         ) {
-            val vScroll = rememberScrollState()
-            val hScroll = rememberScrollState()
-            Box(
+            Surface(
                 modifier = Modifier
                     .fillMaxSize()
-                    .verticalScroll(vScroll)
-                    .let { mod -> if (wrapLines) mod else mod.horizontalScroll(hScroll) }
-                    .padding(12.dp)
+                    .padding(horizontal = 10.dp, vertical = 4.dp)
+                    .liquidGlassBackdrop(liquidGlassController),
+                shape = RoundedCornerShape(22.dp),
+                color = WatchSurface,
+                border = BorderStroke(1.dp, CyanPulse.copy(alpha = 0.25f))
             ) {
-                Text(
-                    text = preview.content,
-                    style = MaterialTheme.typography.bodySmall.copy(
-                        fontFamily = FontFamily.Monospace,
-                        lineHeight = 16.sp
+                val vScroll = rememberScrollState()
+                val hScroll = rememberScrollState()
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(vScroll)
+                        .let { mod -> if (wrapLines) mod else mod.horizontalScroll(hScroll) }
+                        .padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 86.dp)
+                ) {
+                    Text(
+                        text = preview.content,
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontFamily = FontFamily.Monospace,
+                            lineHeight = 16.sp
+                        ),
+                        color = TextPrimary,
+                        softWrap = wrapLines,
+                        modifier = Modifier.testTag("file_preview_content")
+                    )
+                }
+            }
+
+            LiquidGlassBottomBar(
+                controller = liquidGlassController,
+                modifier = Modifier.align(Alignment.BottomCenter),
+                bottomPadding = 10.dp
+            ) {
+                LiquidGlassBottomButton(
+                    icon = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = stringResource(R.string.action_back),
+                    onClick = onBack,
+                    testTag = "close_file_preview_button",
+                    modifier = Modifier.weight(0.85f)
+                )
+                LiquidGlassBottomButton(
+                    label = stringResource(
+                        if (wrapLines) R.string.detail_preview_nowrap else R.string.detail_preview_wrap
                     ),
-                    color = TextPrimary,
-                    softWrap = wrapLines,
-                    modifier = Modifier.testTag("file_preview_content")
+                    onClick = { wrapLines = !wrapLines },
+                    testTag = "toggle_preview_wrap_button",
+                    modifier = Modifier.weight(1.05f)
+                )
+                LiquidGlassBottomButton(
+                    label = stringResource(R.string.detail_preview_browser),
+                    onClick = onOpenInBrowser,
+                    isPrimary = true,
+                    testTag = "open_preview_browser_button",
+                    modifier = Modifier.weight(1.1f)
                 )
             }
-        }
-
-        WatchBottomBar {
-            WatchBottomButton(
-                icon = Icons.AutoMirrored.Filled.ArrowBack,
-                contentDescription = stringResource(R.string.action_back),
-                onClick = onBack,
-                testTag = "close_file_preview_button",
-                modifier = Modifier.weight(0.85f)
-            )
-            WatchBottomButton(
-                label = stringResource(
-                    if (wrapLines) R.string.detail_preview_nowrap else R.string.detail_preview_wrap
-                ),
-                onClick = { wrapLines = !wrapLines },
-                testTag = "toggle_preview_wrap_button",
-                modifier = Modifier.weight(1.05f)
-            )
-            WatchBottomButton(
-                label = stringResource(R.string.detail_preview_browser),
-                onClick = onOpenInBrowser,
-                isPrimary = true,
-                testTag = "open_preview_browser_button",
-                modifier = Modifier.weight(1.1f)
-            )
         }
     }
 }
@@ -1218,7 +1242,8 @@ private fun TonalPillButton(
             .clickable(onClick = onClick)
             .testTag(testTag),
         shape = RoundedCornerShape(50),
-        color = containerColor
+        color = containerColor,
+        border = BorderStroke(0.7.dp, Color.White.copy(alpha = 0.08f))
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),

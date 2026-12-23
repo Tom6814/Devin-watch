@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -56,10 +57,13 @@ import com.example.data.model.DevinModelMode
 import com.example.ui.ConnectionTestState
 import com.example.ui.WatchUiState
 import com.example.ui.components.ExpressiveSegmentedChip
-import com.example.ui.components.WatchBottomBar
-import com.example.ui.components.WatchBottomButton
 import com.example.ui.components.WatchTopBar
 import com.example.ui.components.accentColor
+import com.example.ui.liquid.LiquidGlassBottomBar
+import com.example.ui.liquid.LiquidGlassBottomButton
+import com.example.ui.liquid.liquidGlassBackdrop
+import com.example.ui.liquid.liquidGlassScene
+import com.example.ui.liquid.rememberLiquidGlassController
 import com.example.ui.components.containerColor
 import com.example.ui.theme.CoralContainer
 import com.example.ui.theme.CoralOnContainer
@@ -96,6 +100,7 @@ fun SettingsScreen(
 ) {
     BackHandler(onBack = onBack)
 
+    val liquidGlassController = rememberLiquidGlassController()
     val clipboard = LocalClipboardManager.current
     var apiKey by remember(state.config) { mutableStateOf(state.config.apiKey) }
     var orgId by remember(state.config) { mutableStateOf(state.config.orgId) }
@@ -123,7 +128,7 @@ fun SettingsScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(WatchBlack)
+            .liquidGlassScene()
             .imePadding()
     ) {
         WatchTopBar(
@@ -131,13 +136,20 @@ fun SettingsScreen(
             badge = draftConfig.resolvedVersion().label
         )
 
-        Column(
+        Box(
             modifier = Modifier
                 .weight(1f)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 10.dp, vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .fillMaxWidth()
         ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .liquidGlassScene()
+                    .liquidGlassBackdrop(liquidGlassController)
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 96.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
             // Default Model Selection (Connected Expressive Pill Strip)
             Text(
                 text = stringResource(R.string.settings_default_model),
@@ -508,29 +520,33 @@ fun SettingsScreen(
             }
         }
 
-        WatchBottomBar {
-            WatchBottomButton(
-                icon = Icons.AutoMirrored.Filled.ArrowBack,
-                contentDescription = stringResource(R.string.action_back),
-                onClick = onBack,
-                testTag = "bottom_back_button",
-                modifier = Modifier.weight(0.6f)
-            )
-            WatchBottomButton(
-                label = stringResource(R.string.settings_save_only),
-                onClick = { onSaveOnly(draftConfig) },
-                testTag = "save_only_button",
-                modifier = Modifier.weight(0.95f)
-            )
-            WatchBottomButton(
-                label = stringResource(R.string.settings_save_test_short),
-                onClick = { onTestAndSave(draftConfig) },
-                enabled = apiKey.isNotBlank(),
-                isLoading = state.connectionTestState is ConnectionTestState.Testing,
-                isPrimary = true,
-                testTag = "test_save_button",
-                modifier = Modifier.weight(1.25f)
-            )
+            LiquidGlassBottomBar(
+                controller = liquidGlassController,
+                modifier = Modifier.align(Alignment.BottomCenter)
+            ) {
+                LiquidGlassBottomButton(
+                    icon = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = stringResource(R.string.action_back),
+                    onClick = onBack,
+                    testTag = "bottom_back_button",
+                    modifier = Modifier.weight(0.6f)
+                )
+                LiquidGlassBottomButton(
+                    label = stringResource(R.string.settings_save_only),
+                    onClick = { onSaveOnly(draftConfig) },
+                    testTag = "save_only_button",
+                    modifier = Modifier.weight(0.95f)
+                )
+                LiquidGlassBottomButton(
+                    label = stringResource(R.string.settings_save_test_short),
+                    onClick = { onTestAndSave(draftConfig) },
+                    enabled = apiKey.isNotBlank(),
+                    isLoading = state.connectionTestState is ConnectionTestState.Testing,
+                    isPrimary = true,
+                    testTag = "test_save_button",
+                    modifier = Modifier.weight(1.25f)
+                )
+            }
         }
     }
 }
@@ -548,7 +564,8 @@ private fun WatchMonoInputField(
             .fillMaxWidth()
             .heightIn(min = 46.dp),
         shape = RoundedCornerShape(16.dp),
-        color = WatchSurface
+        color = WatchSurface,
+        border = BorderStroke(0.8.dp, TextPrimary.copy(alpha = 0.08f))
     ) {
         Box(
             modifier = Modifier
