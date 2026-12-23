@@ -199,7 +199,8 @@ fun WatchClockPill(
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(50),
-        color = WatchSurfaceHigh
+        color = WatchSurfaceHigh,
+        border = BorderStroke(0.7.dp, Color.White.copy(alpha = 0.08f))
     ) {
         Text(
             text = timeText,
@@ -343,7 +344,8 @@ fun WatchBottomButton(
             )
             .testTag(testTag),
         shape = RoundedCornerShape(24.dp),
-        color = effectiveContainer
+        color = effectiveContainer,
+        border = if (isPrimary) null else BorderStroke(0.8.dp, Color.White.copy(alpha = 0.09f))
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
@@ -488,7 +490,11 @@ fun WatchSessionCard(
             .testTag("session_card_${session.id}"),
         shape = RoundedCornerShape(cornerRadius),
         color = cardColor,
-        border = if (isBlocked) BorderStroke(1.5.dp, AmberSignal.copy(alpha = 0.7f)) else null
+        border = if (isBlocked) {
+            BorderStroke(1.5.dp, AmberSignal.copy(alpha = 0.7f))
+        } else {
+            BorderStroke(0.8.dp, Color.White.copy(alpha = 0.07f))
+        }
     ) {
         Column(
             modifier = Modifier
@@ -647,7 +653,11 @@ fun ExpressiveSegmentedChip(
             )
             .testTag(testTag),
         shape = shape,
-        color = container
+        color = container,
+        border = BorderStroke(
+            width = if (selected) 1.dp else 0.7.dp,
+            color = if (selected) selectedContent.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.07f)
+        )
     ) {
         Box(
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
